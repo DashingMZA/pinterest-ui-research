@@ -1,5 +1,8 @@
 #!/usr/bin/env node
 // C:\Users\Admin\.gemini\antigravity\scratch\pinterest-ui-research\mcp-server\src\index.ts
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -13,10 +16,92 @@ import {
 } from "./store.js";
 import { fetchUserBoards, searchPinterestUI } from "./pinterest.js";
 
-const server = new McpServer({
-  name: "pinterest-ui-research",
-  version: "1.0.0",
-});
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_SKILL_PATH = path.resolve(__dirname, "..", "..", "skill", "SKILL.md");
+
+const UI_REPLICATION_INSTRUCTIONS = `You are connected to PinScope UI via the pinterest-ui-research MCP server.
+Mission: create and faithfully replicate production UI/UX interfaces from Pinterest visual references curated by the user.
+
+Mandatory workflow:
+1. Always call pinterest_get_selected_references first to read user-selected references, notes, pendingSpecRequests, and existing uiSpec JSON.
+2. If a selected reference lacks a uiSpec (or is in pendingSpecRequests), visually dissect its exact palette, lighting/specular rims, typography scale, 4px spacing grid, nested radii, component anatomy, states, and motion, then call pinterest_save_ui_spec to save the structured JSON blueprint back into PinScope UI.
+3. When building UI code, reproduce the reference's exact surface hierarchy, proportions, alignment, and craft with zero generic AI slop (no purple gradients, no neon glows, no emojis as UI icons, sentence case, tabular-nums).
+4. Call pinterest_get_ui_replication_guide for the complete Reference-to-Interface Replication Skill & JSON schema.`;
+
+function loadSkillGuide(): string {
+  try {
+    if (fs.existsSync(REPO_SKILL_PATH)) {
+      return fs.readFileSync(REPO_SKILL_PATH, "utf8");
+    }
+  } catch {
+    // fallback below
+  }
+  return UI_REPLICATION_INSTRUCTIONS;
+}
+
+const server = new McpServer(
+  {
+    name: "pinterest-ui-research",
+    version: "1.1.0",
+  },
+  {
+    instructions: UI_REPLICATION_INSTRUCTIONS,
+  }
+);
+
+server.resource(
+  "ui-replication-guide",
+  "pinterest://skill/ui-replication-guide",
+  {
+    description: "Complete Reference-to-Interface Replication Skill & JSON UI Spec schema for AI agents",
+    mimeType: "text/markdown",
+  },
+  async (uri) => ({
+    contents: [
+      {
+        uri: uri.href,
+        mimeType: "text/markdown",
+        text: loadSkillGuide(),
+      },
+    ],
+  })
+);
+
+server.prompt(
+  "replicate_ui_from_pinterest",
+  "Pull selected Pinterest UI references from PinScope UI, save structured JSON UI specs, and replicate the interface faithfully in code.",
+  {
+    target_framework: z
+      .string()
+      .optional()
+      .describe("Target stack, e.g. React + Tailwind, HTML/CSS, SwiftUI, Flutter"),
+  },
+  async ({ target_framework }) => ({
+    messages: [
+      {
+        role: "user",
+        content: {
+          type: "text",
+          text: `${UI_REPLICATION_INSTRUCTIONS}\n\nTarget stack: ${target_framework || "React + Tailwind CSS"}.\nStart by calling pinterest_get_selected_references and pinterest_get_ui_replication_guide.`,
+        },
+      },
+    ],
+  })
+);
+
+server.tool(
+  "pinterest_get_ui_replication_guide",
+  "Return the full Reference-to-Interface Replication Skill (SKILL.md v3.0) and JSON UI Spec schema so the AI knows all visual craft and replication rules.",
+  {},
+  async () => ({
+    content: [
+      {
+        type: "text",
+        text: loadSkillGuide(),
+      },
+    ],
+  })
+);
 
 server.tool(
   "pinterest_search_ui",
