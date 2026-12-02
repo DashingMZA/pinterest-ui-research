@@ -18,6 +18,7 @@ interface AccountViewProps {
   auth: PinterestAuthState;
   boards: PinterestBoard[];
   onOpenWebviewLogin: () => Promise<void>;
+  onSyncProfile: () => Promise<void>;
   onSaveWebviewSession: (username: string) => Promise<void>;
   onConnectToken: (token: string) => Promise<void>;
   onRefreshBoards: () => Promise<void>;
@@ -29,6 +30,7 @@ export function AccountView({
   auth,
   boards,
   onOpenWebviewLogin,
+  onSyncProfile,
   onSaveWebviewSession,
   onConnectToken,
   onRefreshBoards,
@@ -97,14 +99,54 @@ export function AccountView({
         </div>
 
         {auth.connected && (
-          <button
-            type="button"
-            onClick={onDisconnect}
-            className="flex h-9 items-center gap-2 rounded-[8px] border hairline bg-[#19191b] px-4 text-[13px] font-medium text-[#e5484d] hover:bg-[#232325]"
-          >
-            <LogOut className="h-4 w-4" strokeWidth={1.5} />
-            {t.disconnect}
-          </button>
+          <div className="flex items-center gap-2">
+            {auth.mode === "webview_session" && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setErrorMsg(null);
+                  setStatusMsg(null);
+                  try {
+                    await onSyncProfile();
+                    setStatusMsg(
+                      lang === "pt"
+                        ? "Perfil sincronizado com sua conta Pinterest."
+                        : "Profile synced with your Pinterest account."
+                    );
+                  } catch (err) {
+                    setErrorMsg(err instanceof Error ? err.message : String(err));
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                className="flex h-9 items-center gap-2 rounded-[8px] border hairline bg-[#141416] px-3.5 text-[13px] font-medium text-[#f4f4f5] hover:bg-[#1c1c1f] disabled:opacity-50"
+              >
+                <RefreshCw className="h-3.5 w-3.5 text-[#a1a1aa]" strokeWidth={1.5} />
+                {lang === "pt" ? "Puxar usuário" : "Sync profile"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={async () => {
+                await onDisconnect();
+                await onOpenWebviewLogin();
+              }}
+              className="flex h-9 items-center gap-2 rounded-[8px] border hairline bg-[#141416] px-3.5 text-[13px] font-medium text-[#f4f4f5] hover:bg-[#1c1c1f]"
+            >
+              <LogIn className="h-3.5 w-3.5 text-[#a1a1aa]" strokeWidth={1.5} />
+              {lang === "pt" ? "Trocar conta" : "Switch account"}
+            </button>
+            <button
+              type="button"
+              onClick={onDisconnect}
+              className="flex h-9 items-center gap-2 rounded-[8px] border hairline bg-[#141416] px-3.5 text-[13px] font-medium text-[#ef4444] hover:bg-[#1c1c1f]"
+            >
+              <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} />
+              {t.disconnect}
+            </button>
+          </div>
         )}
       </div>
 

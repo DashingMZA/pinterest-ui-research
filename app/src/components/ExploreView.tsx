@@ -189,8 +189,30 @@ export function ExploreView({
         </div>
       )}
 
-      {/* Contact sheet masonry grid — the visual moment */}
-      {pins.length === 0 && !loading ? (
+      {/* Contact sheet masonry grid — with obsidian loading skeletons & staggered card entrance */}
+      {loading ? (
+        <div className="columns-1 gap-4 sm:columns-2 lg:columns-3 xl:columns-4">
+          {[220, 300, 250, 280, 260, 210, 310, 240].map((h, i) => (
+            <div
+              key={i}
+              style={{ animationDelay: `${i * 40}ms` }}
+              className="card-enter mb-4 break-inside-avoid overflow-hidden rounded-[12px] border hairline bg-[#141416]"
+            >
+              <div
+                style={{ height: `${h}px` }}
+                className="skeleton-obsidian w-full"
+              />
+              <div className="flex items-center justify-between gap-3 px-3.5 py-3">
+                <div className="flex-1 space-y-2">
+                  <div className="skeleton-obsidian h-3.5 w-3/4 rounded-[4px]" />
+                  <div className="skeleton-obsidian h-2.5 w-1/2 rounded-[4px]" />
+                </div>
+                <div className="skeleton-obsidian h-6 w-6 rounded-[6px]" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : pins.length === 0 ? (
         <div className="rounded-[12px] border hairline bg-[#19191b] p-8">
           <div className="text-[15px] font-medium text-[#ededed]">
             Start a Pinterest UI search
@@ -216,12 +238,13 @@ export function ExploreView({
         </div>
       ) : (
         <div className="columns-1 gap-4 sm:columns-2 lg:columns-3 xl:columns-4">
-          {pins.map((pin) => {
+          {pins.map((pin, idx) => {
             const isSelected = selectedIds.has(pin.id);
             return (
               <figure
                 key={pin.id}
-                className={`group mb-4 break-inside-avoid overflow-hidden rounded-[12px] border bg-[#19191b] transition-colors duration-150 ${
+                style={{ animationDelay: `${Math.min(idx, 6) * 40}ms` }}
+                className={`card-enter group mb-4 break-inside-avoid overflow-hidden rounded-[12px] border bg-[#141416] ${
                   isSelected ? "border-[#d92d3a]" : "hairline hover:border-[#ededed]/20"
                 }`}
               >

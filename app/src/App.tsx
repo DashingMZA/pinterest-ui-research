@@ -23,6 +23,7 @@ import {
   searchPinterest,
   simulateAiSearch,
   subscribeStateUpdates,
+  syncPinterestProfile,
   toggleSelectReference,
   updateReferenceNote,
 } from "./lib/bridge";
@@ -255,6 +256,11 @@ export function App() {
     setState(next);
   };
 
+  const handleSyncProfile = async () => {
+    const next = await syncPinterestProfile();
+    setState(next);
+  };
+
   const handleDisconnect = async () => {
     const next = await disconnectPinterest();
     setState(next);
@@ -347,6 +353,7 @@ export function App() {
                 auth={state.auth}
                 boards={boards}
                 onOpenWebviewLogin={openPinterestLoginWindow}
+                onSyncProfile={handleSyncProfile}
                 onSaveWebviewSession={handleSaveWebviewSession}
                 onConnectToken={handleConnectToken}
                 onRefreshBoards={handleRefreshBoards}

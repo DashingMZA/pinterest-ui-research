@@ -762,6 +762,19 @@ fn remove_reference(app: AppHandle, pin_id: String) -> Result<SharedState, Strin
     Ok(state)
 }
 
+fn extract_json_string_field(haystack: &str, key: &str) -> Option<String> {
+    let needle = format!("\"{}\":\"", key);
+    let start = haystack.find(&needle)? + needle.len();
+    let rest = &haystack[start..];
+    let end = rest.find('"')?;
+    let val = &rest[..end];
+    if val.is_empty() || val.len() > 120 {
+        None
+    } else {
+        Some(val.to_string())
+    }
+}
+
 async fn fetch_pinterest_webview_profile(
     cookie_header: &str,
     csrf_token: &str,
@@ -771,51 +784,76 @@ async fn fetch_pinterest_webview_profile(
         .build()
         .ok()?;
 
+    // 1. Try UserSettingsResource API
     let url = "https://www.pinterest.com/resource/UserSettingsResource/get/?source_url=%2Fsettings%2F&data=%7B%22options%22%3A%7B%7D%2C%22context%22%3A%7B%7D%7D";
-    let resp = client
+    if let Ok(resp) = client
         .get(url)
         .header("Accept", "application/json, text/javascript, */*; q=0.01")
         .header("X-Requested-With", "XMLHttpRequest")
         .header("X-Pinterest-AppState", "active")
+        .header("X-Pinterest-PWS-Handler", "www/settings.js")
         .header("X-CSRFToken", csrf_token)
-        .header("Referer", "https://www.pinterest.com/")
+        .header("Referer", "https://www.pinterest.com/settings/")
         .header("Cookie", cookie_header)
         .send()
         .await
-        .ok()?;
-
-    if !resp.status().is_success() {
-        return None;
+    {
+        if resp.status().is_success() {
+            if let Ok(json) = resp.json::<Value>().await {
+                if let Some(data) = json.pointer("/resource_response/data") {
+                    if let Some(username) = data
+                        .get("username")
+                        .and_then(|v| v.as_str())
+                        .filter(|s| !s.is_empty() && *s != "pinterest_user")
+                    {
+                        let full_name = data
+                            .get("full_name")
+                            .and_then(|v| v.as_str())
+                            .filter(|s| !s.is_empty())
+                            .map(|s| s.to_string())
+                            .unwrap_or_else(|| format!("@{}", username));
+                        let avatar = data
+                            .get("image_medium_url")
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_string());
+                        return Some((username.to_string(), full_name, avatar));
+                    }
+                }
+            }
+        }
     }
 
-    let json = resp.json::<Value>().await.ok()?;
-    let data = json.pointer("/resource_response/data")?;
-    let username = data
-        .get("username")
-        .and_then(|v| v.as_str())
-        .filter(|s| !s.is_empty())?
-        .to_string();
-    let full_name = data
-        .get("full_name")
-        .and_then(|v| v.as_str())
-        .filter(|s| !s.is_empty())
-        .map(|s| s.to_string())
-        .unwrap_or_else(|| format!("@{}", username));
-    let avatar = data
-        .get("image_medium_url")
-        .and_then(|v| v.as_str())
-        .map(|s| s.to_string());
+    // 2. Fallback: fetch /settings/ HTML with the live session cookie and extract username from SSR JSON
+    if let Ok(html_resp) = client
+        .get("https://www.pinterest.com/settings/")
+        .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+        .header("Cookie", cookie_header)
+        .send()
+        .await
+    {
+        if html_resp.status().is_success() {
+            if let Ok(html) = html_resp.text().await {
+                if let Some(username) = extract_json_string_field(&html, "username")
+                    .filter(|u| u != "pinterest_user" && !u.contains('\\'))
+                {
+                    let full_name = extract_json_string_field(&html, "full_name")
+                        .unwrap_or_else(|| format!("@{}", username));
+                    let avatar = extract_json_string_field(&html, "image_medium_url")
+                        .map(|s| s.replace("\\u002F", "/").replace("\\/", "/"));
+                    return Some((username, full_name, avatar));
+                }
+            }
+        }
+    }
 
-    Some((username, full_name, avatar))
+    None
 }
 
 #[tauri::command]
 async fn open_pinterest_login_window(app: AppHandle) -> Result<(), String> {
     if let Some(existing) = app.get_webview_window("pinterest-login") {
-        let _ = existing.unminimize();
-        let _ = existing.show();
-        let _ = existing.set_focus();
-        return Ok(());
+        let _ = existing.destroy();
+        tokio::time::sleep(std::time::Duration::from_millis(120)).await;
     }
 
     let url = "https://www.pinterest.com/login/"
@@ -825,7 +863,8 @@ async fn open_pinterest_login_window(app: AppHandle) -> Result<(), String> {
     let app_for_hook = app.clone();
     let captured = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let saw_login_page = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let is_fresh_login = !load_state().auth.connected;
+
+    // Always use an incognito WebView2 context so the user can sign into any account cleanly
     WebviewWindowBuilder::new(&app, "pinterest-login", WebviewUrl::External(url))
         .title("Sign in to Pinterest")
         .inner_size(980.0, 740.0)
@@ -834,7 +873,7 @@ async fn open_pinterest_login_window(app: AppHandle) -> Result<(), String> {
         .closable(true)
         .resizable(true)
         .focused(true)
-        .incognito(is_fresh_login)
+        .incognito(true)
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
         .on_page_load(move |window, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
@@ -854,7 +893,7 @@ async fn open_pinterest_login_window(app: AppHandle) -> Result<(), String> {
 
                     // Run cookie reading strictly off the WebView2 UI thread to avoid deadlocks
                     tauri::async_runtime::spawn(async move {
-                        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                        tokio::time::sleep(std::time::Duration::from_millis(550)).await;
                         if captured_clone.load(std::sync::atomic::Ordering::SeqCst) {
                             return;
                         }
@@ -913,6 +952,30 @@ async fn open_pinterest_login_window(app: AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
 
     Ok(())
+}
+
+#[tauri::command]
+async fn sync_pinterest_profile(app: AppHandle) -> Result<SharedState, String> {
+    let mut state = load_state();
+    let cookie = state
+        .auth
+        .session_cookie
+        .clone()
+        .ok_or_else(|| "No active Pinterest webview session found".to_string())?;
+    let csrf = state.auth.csrf_token.clone().unwrap_or_default();
+
+    let (username, account_name, avatar_url) =
+        fetch_pinterest_webview_profile(&cookie, &csrf)
+            .await
+            .ok_or_else(|| "Could not fetch profile from current session. Please sign in again.".to_string())?;
+
+    state.auth.username = Some(username);
+    state.auth.account_name = Some(account_name);
+    state.auth.avatar_url = avatar_url;
+    state.auth.updated_at = Some(Utc::now().to_rfc3339());
+    persist_state(&state)?;
+    emit_state(&app, &state);
+    Ok(state)
 }
 
 #[tauri::command]
@@ -1259,6 +1322,7 @@ pub fn run() {
             update_reference_note,
             remove_reference,
             open_pinterest_login_window,
+            sync_pinterest_profile,
             open_external_url,
             save_webview_login,
             connect_pinterest_token,

@@ -104,6 +104,41 @@ button:not(:disabled):active {
   animation: viewEnter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes cardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.card-enter {
+  animation: cardEnter 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes skeletonSweep {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-obsidian {
+  background: linear-gradient(
+    90deg,
+    #141416 25%,
+    #1d1d21 50%,
+    #141416 75%
+  );
+  background-size: 200% 100%;
+  animation: skeletonSweep 1.5s linear infinite;
+}
+
 /* Subtle scrollbar */
 ::-webkit-scrollbar {
   width: 6px;

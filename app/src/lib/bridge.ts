@@ -116,6 +116,13 @@ export async function saveWebviewLogin(username: string): Promise<SharedState> {
   return emptyState;
 }
 
+export async function syncPinterestProfile(): Promise<SharedState> {
+  if (isTauriRuntime()) {
+    return invoke<SharedState>("sync_pinterest_profile");
+  }
+  return emptyState;
+}
+
 export async function connectPinterestToken(accessToken: string): Promise<SharedState> {
   if (isTauriRuntime()) {
     return invoke<SharedState>("connect_pinterest_token", { accessToken });

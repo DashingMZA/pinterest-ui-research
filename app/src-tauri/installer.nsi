@@ -2,7 +2,7 @@
 !include "MUI2.nsh"
 
 Name "Pinterest UI Research"
-OutFile "target\release\bundle\nsis\Pinterest-UI-Research_1.0.7_x64-setup.exe"
+OutFile "target\release\bundle\nsis\Pinterest-UI-Research_1.0.8_x64-setup.exe"
 Unicode True
 InstallDir "$LOCALAPPDATA\Programs\Pinterest UI Research"
 InstallDirRegKey HKCU "Software\PinScope\PinterestUIResearch" "InstallDir"
