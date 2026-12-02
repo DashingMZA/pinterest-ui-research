@@ -74,14 +74,8 @@ export function LiveResearchView({
   const handleSimulate = async () => {
     setSimulating(true);
     try {
-      const queries = [
-        "minimal dark analytics dashboard ui",
-        "linear style sidebar desktop app ui",
-        "editorial fintech mobile card design",
-        "clean saas settings page typography",
-      ];
-      const next = queries[state.events.length % queries.length];
-      await onSimulateAiSearch(next);
+      // Empty string lets the Rust backend pick from its 20+ rotating/random UI query pool with non-empty retry
+      await onSimulateAiSearch("");
     } finally {
       setSimulating(false);
     }

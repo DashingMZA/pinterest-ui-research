@@ -1,6 +1,6 @@
 // C:\Users\Admin\.gemini\antigravity\scratch\pinterest-ui-research\app\src\components\SelectedRefsView.tsx
 import { useState } from "react";
-import { Check, Copy, ExternalLink, Pencil, Trash2 } from "lucide-react";
+import { Check, Code2, Copy, ExternalLink, Pencil, Trash2 } from "lucide-react";
 import { formatReferencesAsPrompt, openExternalUrl } from "../lib/bridge";
 import { STRINGS, type Lang } from "../lib/i18n";
 import type { SelectedReference } from "../types";
@@ -22,12 +22,31 @@ export function SelectedRefsView({
 }: SelectedRefsViewProps) {
   const t = STRINGS[lang];
   const [copied, setCopied] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [expandedSpecId, setExpandedSpecId] = useState<string | null>(null);
 
   const handleCopyPrompt = async () => {
     const markdown = formatReferencesAsPrompt(references);
     await navigator.clipboard.writeText(markdown);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
+  };
+
+  const handleCopySingleJson = async (ref: SelectedReference) => {
+    const payload = {
+      id: ref.id,
+      title: ref.title,
+      author: ref.author,
+      imageUrl: ref.imageUrl,
+      sourceUrl: ref.sourceUrl,
+      dominantColor: ref.dominantColor,
+      tags: ref.tags,
+      note: ref.note,
+      uiSpec: ref.uiSpec ?? null,
+    };
+    await navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
+    setCopiedId(ref.id);
+    setTimeout(() => setCopiedId(null), 1800);
   };
 
   return (
@@ -127,6 +146,37 @@ export function SelectedRefsView({
                   </p>
                 )}
 
+                {ref.uiSpec && (
+                  <div className="mt-3 rounded-[8px] border hairline bg-[#0e0e10]">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedSpecId((prev) => (prev === ref.id ? null : ref.id))
+                      }
+                      className="flex w-full items-center justify-between px-3 py-2 text-[12px] font-medium text-[#4ade80] hover:bg-[#141416]"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <Code2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        {lang === "pt" ? "JSON da IA salvo" : "AI JSON spec saved"}
+                      </span>
+                      <span className="font-mono text-[11px] text-[#6e6e77]">
+                        {expandedSpecId === ref.id
+                          ? lang === "pt"
+                            ? "Ocultar"
+                            : "Hide"
+                          : lang === "pt"
+                            ? "Ver JSON"
+                            : "View JSON"}
+                      </span>
+                    </button>
+                    {expandedSpecId === ref.id && (
+                      <pre className="max-h-48 overflow-auto border-t hairline p-3 font-mono text-[11px] leading-relaxed text-[#a1a1aa]">
+                        {JSON.stringify(ref.uiSpec, null, 2)}
+                      </pre>
+                    )}
+                  </div>
+                )}
+
                 {ref.tags.length > 0 && (
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     {ref.tags.map((tag) => (
@@ -150,6 +200,24 @@ export function SelectedRefsView({
                     Pinterest
                   </button>
                   <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopySingleJson(ref)}
+                      title={lang === "pt" ? "Copiar JSON pronto para colar na IA" : "Copy JSON for AI"}
+                      className="flex h-7 items-center gap-1 rounded-[6px] px-2 text-[12px] text-[#a1a1a6] hover:bg-[#232325] hover:text-[#ededed]"
+                    >
+                      {copiedId === ref.id ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-[#4ade80]" strokeWidth={1.5} />
+                          JSON
+                        </>
+                      ) : (
+                        <>
+                          <Code2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                          JSON
+                        </>
+                      )}
+                    </button>
                     <button
                       type="button"
                       onClick={() => onInspect(ref)}

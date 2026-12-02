@@ -2,7 +2,7 @@
 !include "MUI2.nsh"
 
 Name "Pinterest UI Research"
-OutFile "target\release\bundle\nsis\Pinterest-UI-Research_1.0.8_x64-setup.exe"
+OutFile "target\release\bundle\nsis\Pinterest-UI-Research_1.0.9_x64-setup.exe"
 Unicode True
 InstallDir "$LOCALAPPDATA\Programs\Pinterest UI Research"
 InstallDirRegKey HKCU "Software\PinScope\PinterestUIResearch" "InstallDir"
@@ -26,6 +26,12 @@ RequestExecutionLevel user
 !insertmacro MUI_LANGUAGE "PortugueseBR"
 
 Section "Pinterest UI Research" SecMain
+  ; Close any running instance cleanly before replacing binaries (user session/cookies in ~/.pinterest-ui-research/state.json stay intact)
+  nsExec::ExecToStack 'taskkill /F /IM pinterest-ui-research-panel.exe'
+  Pop $0
+  Pop $1
+  Sleep 400
+
   SetOutPath "$INSTDIR"
   File "target\release\pinterest-ui-research-panel.exe"
   File "target\release\WebView2Loader.dll"

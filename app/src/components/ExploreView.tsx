@@ -7,6 +7,7 @@ import {
   Search,
   Shuffle,
   SlidersHorizontal,
+  Trash2,
 } from "lucide-react";
 import { openExternalUrl } from "../lib/bridge";
 import { STRINGS, type Lang } from "../lib/i18n";
@@ -20,8 +21,9 @@ interface ExploreViewProps {
   lastSource: string | null;
   hasMore: boolean;
   selectedIds: Set<string>;
-  onSearch: (query: string, category: UiCategory) => Promise<void>;
-  onLoadMore: (query: string, category: UiCategory) => Promise<void>;
+  onSearch: (query: string, category: UiCategory, limit: number) => Promise<void>;
+  onLoadMore: (query: string, category: UiCategory, limit: number) => Promise<void>;
+  onClearPins: () => void;
   onToggleSelect: (pin: PinItem) => Promise<void>;
   onInspectPin: (pin: PinItem) => void;
 }
@@ -54,6 +56,7 @@ export function ExploreView({
   selectedIds,
   onSearch,
   onLoadMore,
+  onClearPins,
   onToggleSelect,
   onInspectPin,
 }: ExploreViewProps) {
@@ -69,6 +72,7 @@ export function ExploreView({
   };
   const [query, setQuery] = useState("minimal dark dashboard ui");
   const [category, setCategory] = useState<UiCategory>("all");
+  const [limit, setLimit] = useState<number>(20);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -85,7 +89,7 @@ export function ExploreView({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!query.trim()) return;
-    await onSearch(query.trim(), category);
+    await onSearch(query.trim(), category, limit);
   };
 
   return (
@@ -126,6 +130,17 @@ export function ExploreView({
               Ctrl K
             </kbd>
           </div>
+          <select
+            value={limit}
+            onChange={(e) => setLimit(Number(e.target.value))}
+            title={lang === "pt" ? "Quantidade de UIs por busca" : "Number of UI pins per search"}
+            className="h-10 rounded-[8px] border hairline bg-[#141416] px-2.5 font-mono text-[12px] text-[#f4f4f5] focus:border-[#ededed]/30 focus:outline-none"
+          >
+            <option value={12}>12 UIs</option>
+            <option value={20}>20 UIs</option>
+            <option value={30}>30 UIs</option>
+            <option value={50}>50 UIs</option>
+          </select>
           <button
             type="submit"
             disabled={loading}
@@ -134,20 +149,32 @@ export function ExploreView({
             {loading ? t.searchingBtn : t.searchBtn}
           </button>
           {pins.length > 0 && (
-            <button
-              type="button"
-              disabled={loading || !query.trim()}
-              onClick={() => void onLoadMore(query.trim(), category)}
-              title={
-                lang === "pt"
-                  ? "Buscar outras referências diferentes sem repetir as atuais"
-                  : "Fetch a fresh batch of different UI pins"
-              }
-              className="flex h-10 items-center gap-2 rounded-[8px] border hairline bg-[#141416] px-4 text-[13px] font-medium text-[#f4f4f5] hover:bg-[#1c1c1f] disabled:opacity-50"
-            >
-              <Shuffle className="h-3.5 w-3.5 text-[#a1a1aa]" strokeWidth={1.5} />
-              {lang === "pt" ? "Buscar outras" : "Find different"}
-            </button>
+            <>
+              <button
+                type="button"
+                disabled={loading || !query.trim()}
+                onClick={() => void onLoadMore(query.trim(), category, limit)}
+                title={
+                  lang === "pt"
+                    ? "Buscar outras referências diferentes mantendo as atuais"
+                    : "Fetch a fresh batch of different UI pins"
+                }
+                className="flex h-10 items-center gap-2 rounded-[8px] border hairline bg-[#141416] px-4 text-[13px] font-medium text-[#f4f4f5] hover:bg-[#1c1c1f] disabled:opacity-50"
+              >
+                <Shuffle className="h-3.5 w-3.5 text-[#a1a1aa]" strokeWidth={1.5} />
+                {lang === "pt" ? "Buscar outras" : "Find different"}
+              </button>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={onClearPins}
+                title={lang === "pt" ? "Limpar cards da tela" : "Clear loaded cards"}
+                className="flex h-10 items-center gap-1.5 rounded-[8px] border hairline bg-[#141416] px-3 text-[13px] text-[#a1a1aa] hover:bg-[#1c1c1f] hover:text-[#ef4444] disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                {lang === "pt" ? "Limpar" : "Clear"}
+              </button>
+            </>
           )}
         </form>
 
@@ -161,7 +188,7 @@ export function ExploreView({
                 onClick={() => {
                   setCategory(cat.id);
                   if (query.trim()) {
-                    void onSearch(query.trim(), cat.id);
+                    void onSearch(query.trim(), cat.id, limit);
                   }
                 }}
                 className={`h-8 rounded-[6px] px-3 text-[13px] ${
@@ -227,7 +254,7 @@ export function ExploreView({
                 type="button"
                 onClick={() => {
                   setQuery(sample);
-                  void onSearch(sample, category);
+                  void onSearch(sample, category, limit);
                 }}
                 className="rounded-[8px] border hairline bg-[#141415] px-3 py-1.5 text-[13px] text-[#a1a1a6] transition-colors duration-150 hover:bg-[#232325] hover:text-[#ededed]"
               >
@@ -321,7 +348,7 @@ export function ExploreView({
           <button
             type="button"
             disabled={loading}
-            onClick={() => void onLoadMore(query.trim(), category)}
+            onClick={() => void onLoadMore(query.trim(), category, limit)}
             className="flex h-10 items-center gap-2 rounded-[10px] border hairline bg-[#141416] px-5 text-[13px] font-medium text-[#f4f4f5] hover:bg-[#1c1c1f] disabled:opacity-50"
           >
             <Shuffle className="h-4 w-4 text-[#a1a1aa]" strokeWidth={1.5} />

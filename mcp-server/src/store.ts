@@ -98,26 +98,58 @@ export async function addSelectedReference(
   pin: PinItem,
   selectedBy: "user" | "ai",
   note: string,
-  tags: string[]
+  tags: string[],
+  uiSpec?: Record<string, unknown>
 ): Promise<SelectedReference> {
   const state = readState();
+  const existing = state.selectedReferences.find((item) => item.id === pin.id);
   const mergedTags = Array.from(new Set([...(pin.tags || []), ...tags])).filter(Boolean);
   const ref: SelectedReference = {
     ...pin,
     tags: mergedTags,
     selectedBy,
     selectedAt: new Date().toISOString(),
-    note,
+    note: note || existing?.note || "",
+    uiSpec: uiSpec ?? existing?.uiSpec,
   };
 
   state.cachedPins[pin.id] = pin;
   state.selectedReferences = [
     ref,
-    ...state.selectedReferences.filter((item) => item.id !== pin.id),
+    ...state.selectedReferences.filter(
+      (item) => item.id !== pin.id && item.imageUrl !== pin.imageUrl
+    ),
   ];
   writeState(state);
   await notifyBridge("/api/references", ref);
   return ref;
+}
+
+export async function saveUiSpecForReference(
+  pinId: string,
+  uiSpec: Record<string, unknown>,
+  note?: string,
+  tags?: string[]
+): Promise<SelectedReference | null> {
+  const state = readState();
+  const idx = state.selectedReferences.findIndex((item) => item.id === pinId);
+  if (idx === -1) {
+    const cached = state.cachedPins[pinId];
+    if (!cached) return null;
+    return addSelectedReference(cached, "ai", note || "", tags || [], uiSpec);
+  }
+  const current = state.selectedReferences[idx];
+  const updated: SelectedReference = {
+    ...current,
+    note: note !== undefined ? note : current.note,
+    tags: tags && tags.length > 0 ? Array.from(new Set([...current.tags, ...tags])) : current.tags,
+    uiSpec,
+    selectedAt: new Date().toISOString(),
+  };
+  state.selectedReferences[idx] = updated;
+  writeState(state);
+  await notifyBridge("/api/references", updated);
+  return updated;
 }
 
 export async function removeSelectedReference(pinId: string): Promise<boolean> {

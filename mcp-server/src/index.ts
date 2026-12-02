@@ -9,6 +9,7 @@ import {
   readState,
   recordEvent,
   removeSelectedReference,
+  saveUiSpecForReference,
 } from "./store.js";
 import { fetchUserBoards, searchPinterestUI } from "./pinterest.js";
 
@@ -159,6 +160,50 @@ server.tool(
       pinId: pin.id,
       summary: `Selected reference "${pin.title}"${note ? ` — ${note}` : ""}`,
       resultsPreview: [pin],
+    });
+
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify(saved, null, 2),
+        },
+      ],
+    };
+  }
+);
+
+server.tool(
+  "pinterest_save_ui_spec",
+  "Save a structured JSON UI design specification (colors, typography, spacing, layout, components, motion) onto a selected Pinterest reference so it persists in PinScope UI for reuse.",
+  {
+    pin_id: z.string().min(1).describe("Pin ID of the selected reference"),
+    ui_spec: z
+      .record(z.unknown())
+      .describe("Structured JSON UI specification extracted from the reference image"),
+    note: z.string().optional().describe("Optional concise summary note"),
+    tags: z.array(z.string()).optional().describe("Optional design tags"),
+  },
+  async ({ pin_id, ui_spec, note, tags }) => {
+    const saved = await saveUiSpecForReference(pin_id, ui_spec, note, tags);
+    if (!saved) {
+      return {
+        isError: true,
+        content: [
+          {
+            type: "text",
+            text: `Pin ${pin_id} not found in selected references or cache. Call pinterest_get_selected_references first.`,
+          },
+        ],
+      };
+    }
+
+    await recordEvent({
+      actor: "ai",
+      action: "select_reference",
+      pinId: saved.id,
+      summary: `Saved AI JSON UI spec for "${saved.title}"`,
+      resultsPreview: [saved],
     });
 
     return {

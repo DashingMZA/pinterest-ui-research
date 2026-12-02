@@ -30,6 +30,7 @@ export interface SelectedReference extends PinItem {
   selectedBy: "user" | "ai";
   selectedAt: string;
   note: string;
+  uiSpec?: Record<string, unknown>;
 }
 
 export interface ResearchEvent {

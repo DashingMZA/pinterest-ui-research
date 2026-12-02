@@ -52,6 +52,7 @@ export function App() {
   const [state, setState] = useState<SharedState>(INITIAL_STATE);
   const [exploreBookmark, setExploreBookmark] = useState<string | null>(null);
   const [seenExploreIds, setSeenExploreIds] = useState<string[]>([]);
+  const [lastExploreKey, setLastExploreKey] = useState<string>("");
 
   const toggleLang = useCallback(() => {
     setLang((prev) => {
@@ -160,31 +161,40 @@ export function App() {
     [inspectedPin, state.selectedReferences]
   );
 
-  const handleSearch = async (query: string, category: UiCategory) => {
+  const handleSearch = async (query: string, category: UiCategory, limit = 20) => {
     setExploreLoading(true);
     setExploreError(null);
+    const key = `${query.trim().toLowerCase()}::${category}`;
+    const isRepeat = key === lastExploreKey && explorePins.length > 0;
     try {
-      const res = await searchPinterest(query, category, 20, null, []);
-      setExplorePins(res.pins);
-      setExploreBookmark(res.nextBookmark ?? null);
-      setSeenExploreIds(res.pins.map((p) => p.id));
-      setLastSource(res.source);
-      await loadState();
-    } catch (err) {
-      setExploreError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setExploreLoading(false);
-    }
-  };
-
-  const handleLoadMore = async (query: string, category: UiCategory) => {
-    setExploreLoading(true);
-    setExploreError(null);
-    try {
-      const res = await searchPinterest(query, category, 20, exploreBookmark, seenExploreIds);
-      if (res.pins.length > 0) {
-        setExplorePins(res.pins);
-        setSeenExploreIds((prev) => Array.from(new Set([...prev, ...res.pins.map((p) => p.id)])));
+      const res = await searchPinterest(
+        query,
+        category,
+        limit,
+        isRepeat ? exploreBookmark : null,
+        isRepeat ? seenExploreIds : []
+      );
+      if (isRepeat) {
+        // Keep previous pins on screen and prepend newly discovered unique pins
+        setExplorePins((prev) => {
+          const existing = new Set(prev.map((p) => p.id));
+          const fresh = res.pins.filter((p) => !existing.has(p.id));
+          return [...fresh, ...prev];
+        });
+        setSeenExploreIds((prev) =>
+          Array.from(new Set([...prev, ...res.pins.map((p) => p.id)]))
+        );
+      } else {
+        // Keep previous pins if user is switching categories/queries? Append new unique batch on top!
+        setExplorePins((prev) => {
+          const existing = new Set(prev.map((p) => p.id));
+          const fresh = res.pins.filter((p) => !existing.has(p.id));
+          return [...fresh, ...prev];
+        });
+        setSeenExploreIds((prev) =>
+          Array.from(new Set([...prev, ...res.pins.map((p) => p.id)]))
+        );
+        setLastExploreKey(key);
       }
       setExploreBookmark(res.nextBookmark ?? null);
       setLastSource(res.source);
@@ -194,6 +204,38 @@ export function App() {
     } finally {
       setExploreLoading(false);
     }
+  };
+
+  const handleLoadMore = async (query: string, category: UiCategory, limit = 20) => {
+    setExploreLoading(true);
+    setExploreError(null);
+    try {
+      const res = await searchPinterest(query, category, limit, exploreBookmark, seenExploreIds);
+      if (res.pins.length > 0) {
+        setExplorePins((prev) => {
+          const existing = new Set(prev.map((p) => p.id));
+          const fresh = res.pins.filter((p) => !existing.has(p.id));
+          return [...fresh, ...prev];
+        });
+        setSeenExploreIds((prev) =>
+          Array.from(new Set([...prev, ...res.pins.map((p) => p.id)]))
+        );
+      }
+      setExploreBookmark(res.nextBookmark ?? null);
+      setLastSource(res.source);
+      await loadState();
+    } catch (err) {
+      setExploreError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setExploreLoading(false);
+    }
+  };
+
+  const handleClearExplore = () => {
+    setExplorePins([]);
+    setSeenExploreIds([]);
+    setExploreBookmark(null);
+    setLastExploreKey("");
   };
 
   const handleClearHistory = async () => {
@@ -293,17 +335,16 @@ export function App() {
       />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {sidebarOpen && (
-          <Sidebar
-            lang={lang}
-            active={section}
-            onSelect={setSection}
-            auth={state.auth}
-            liveCount={state.events.filter((e) => e.actor === "ai").length}
-            selectedCount={state.selectedReferences.length}
-            bridgeOnline={bridgeOnline}
-          />
-        )}
+        <Sidebar
+          lang={lang}
+          collapsed={!sidebarOpen}
+          active={section}
+          onSelect={setSection}
+          auth={state.auth}
+          liveCount={state.events.filter((e) => e.actor === "ai").length}
+          selectedCount={state.selectedReferences.length}
+          bridgeOnline={bridgeOnline}
+        />
 
         <main className="flex-1 overflow-y-auto">
           <div key={section} className="view-enter">
@@ -332,6 +373,7 @@ export function App() {
                 selectedIds={selectedIds}
                 onSearch={handleSearch}
                 onLoadMore={handleLoadMore}
+                onClearPins={handleClearExplore}
                 onToggleSelect={handleToggleSelect}
                 onInspectPin={setInspectedPin}
               />

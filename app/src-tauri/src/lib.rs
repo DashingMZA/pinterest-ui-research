@@ -50,6 +50,8 @@ pub struct SelectedReference {
     pub selected_at: String,
     #[serde(default)]
     pub note: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ui_spec: Option<Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -595,16 +597,38 @@ async fn search_pinterest(
 ) -> Result<SearchResponse, String> {
     let mut state = load_state();
     let token = state.auth.access_token.clone();
-    let excluded = exclude_ids.unwrap_or_default();
-    let (pins, source, next_bookmark) = run_pinterest_search(
-        &query,
-        &category,
-        limit.unwrap_or(18),
-        token.as_deref(),
-        bookmark.as_deref(),
-        &excluded,
-    )
-    .await?;
+    let target_limit = limit.unwrap_or(20).clamp(6, 60);
+    let mut excluded = exclude_ids.unwrap_or_default();
+    let mut current_bm = bookmark;
+    let mut pins: Vec<PinItem> = Vec::new();
+    let mut source = "Pinterest public".to_string();
+    let max_pages = if target_limit > 40 { 3 } else if target_limit > 22 { 2 } else { 1 };
+
+    for _ in 0..max_pages {
+        let remaining = target_limit.saturating_sub(pins.len());
+        if remaining == 0 {
+            break;
+        }
+        let (batch, batch_source, next_bm) = run_pinterest_search(
+            &query,
+            &category,
+            remaining.min(25),
+            token.as_deref(),
+            current_bm.as_deref(),
+            &excluded,
+        )
+        .await?;
+        source = batch_source;
+        for p in &batch {
+            excluded.push(p.id.clone());
+        }
+        pins.extend(batch);
+        current_bm = next_bm;
+        if current_bm.is_none() {
+            break;
+        }
+    }
+    let next_bookmark = current_bm;
 
     for pin in &pins {
         state.cached_pins.insert(pin.id.clone(), pin.clone());
@@ -638,16 +662,59 @@ async fn search_pinterest(
 async fn simulate_ai_search(app: AppHandle, query: String) -> Result<SharedState, String> {
     let mut state = load_state();
     let token = state.auth.access_token.clone();
+    let pool = [
+        "minimal dark analytics dashboard ui",
+        "linear style sidebar desktop app ui",
+        "editorial fintech mobile card design",
+        "clean saas settings page typography",
+        "macos knowledgebase workspace dark ui",
+        "modern ai chat interface dark mode",
+        "minimalist calendar scheduling app ui",
+        "developer tools terminal dashboard ui",
+        "crypto portfolio dark mode interface",
+        "minimal music player desktop ui",
+        "project management kanban dark ui",
+        "bento grid saas dashboard design",
+        "stripe style billing table ui",
+        "minimalist notes app sidebar ui",
+        "clean ecommerce checkout mobile ui",
+        "design system component library dark",
+        "minimal weather app typography ui",
+        "crm pipeline table dark dashboard",
+        "cloud infrastructure monitoring ui",
+        "file manager desktop app dark ui",
+    ];
+
+    let seed = (Utc::now().timestamp_millis() as usize + state.events.len()) % pool.len();
+    let chosen_query = if query.trim().is_empty() {
+        pool[seed].to_string()
+    } else {
+        query.clone()
+    };
+
     let already_cached: Vec<String> = state.cached_pins.keys().cloned().collect();
-    let (pins, source, _) = run_pinterest_search(
-        &query,
+    let (mut pins, mut source, _) = run_pinterest_search(
+        &chosen_query,
         "all",
-        10,
+        12,
         token.as_deref(),
         None,
         &already_cached,
     )
     .await?;
+
+    // If all pins from this query were already cached, pick a fresh random query without exclusion
+    let mut final_query = chosen_query;
+    if pins.is_empty() {
+        let fallback_query = pool[(seed + 7) % pool.len()].to_string();
+        if let Ok((retry_pins, retry_src, _)) =
+            run_pinterest_search(&fallback_query, "all", 12, token.as_deref(), None, &[]).await
+        {
+            pins = retry_pins;
+            source = retry_src;
+            final_query = fallback_query;
+        }
+    }
 
     for pin in &pins {
         state.cached_pins.insert(pin.id.clone(), pin.clone());
@@ -657,11 +724,11 @@ async fn simulate_ai_search(app: AppHandle, query: String) -> Result<SharedState
         timestamp: Utc::now().to_rfc3339(),
         actor: "ai".to_string(),
         action: "search".to_string(),
-        query: Some(query.clone()),
+        query: Some(final_query.clone()),
         category: Some("all".to_string()),
         result_count: Some(pins.len()),
         pin_id: None,
-        summary: format!("Searched \"{}\" ({} pins via {})", query, pins.len(), source),
+        summary: format!("Searched \"{}\" ({} pins via {})", final_query, pins.len(), source),
         results_preview: Some(pins.iter().take(6).cloned().collect()),
     };
     state.events.insert(0, event);
@@ -691,6 +758,13 @@ fn toggle_select_reference(
         .cached_pins
         .insert(updated_pin.id.clone(), updated_pin.clone());
 
+    // Preserve any existing AI ui_spec when toggling/updating
+    let existing_spec = state
+        .selected_references
+        .iter()
+        .find(|r| r.pin.id == updated_pin.id || r.pin.image_url == updated_pin.image_url)
+        .and_then(|r| r.ui_spec.clone());
+
     // Deduplicate strictly by BOTH pin.id and pin.image_url so duplicates can never accumulate
     state
         .selected_references
@@ -703,6 +777,7 @@ fn toggle_select_reference(
             selected_by: "user".to_string(),
             selected_at: Utc::now().to_rfc3339(),
             note,
+            ui_spec: existing_spec,
         },
     );
 
