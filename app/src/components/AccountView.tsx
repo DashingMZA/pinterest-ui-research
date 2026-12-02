@@ -9,9 +9,12 @@ import {
   LogOut,
   RefreshCw,
 } from "lucide-react";
+import { openExternalUrl } from "../lib/bridge";
+import { STRINGS, type Lang } from "../lib/i18n";
 import type { PinterestAuthState, PinterestBoard } from "../types";
 
 interface AccountViewProps {
+  lang: Lang;
   auth: PinterestAuthState;
   boards: PinterestBoard[];
   onOpenWebviewLogin: () => Promise<void>;
@@ -22,6 +25,7 @@ interface AccountViewProps {
 }
 
 export function AccountView({
+  lang,
   auth,
   boards,
   onOpenWebviewLogin,
@@ -30,6 +34,7 @@ export function AccountView({
   onRefreshBoards,
   onDisconnect,
 }: AccountViewProps) {
+  const t = STRINGS[lang];
   const [token, setToken] = useState("");
   const [webviewUsername, setWebviewUsername] = useState(auth.username ?? "");
   const [busy, setBusy] = useState(false);
@@ -49,7 +54,11 @@ export function AccountView({
     try {
       await onConnectToken(token.trim());
       setToken("");
-      setStatusMsg("Pinterest API v5 account verified and synced with MCP.");
+      setStatusMsg(
+        lang === "pt"
+          ? "Conta Pinterest API v5 verificada e sincronizada com o MCP."
+          : "Pinterest API v5 account verified and synced with MCP."
+      );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
@@ -65,7 +74,11 @@ export function AccountView({
     setStatusMsg(null);
     try {
       await onSaveWebviewSession(webviewUsername.trim());
-      setStatusMsg("Pinterest webview session recorded for this desktop panel.");
+      setStatusMsg(
+        lang === "pt"
+          ? "Nome de usuário salvo na sessão."
+          : "Pinterest handle saved to session."
+      );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
@@ -78,21 +91,19 @@ export function AccountView({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-[28px] font-medium leading-[1.15] tracking-tight text-[#ededed]">
-            Pinterest account
+            {t.accountTitle}
           </h1>
-          <p className="mt-1 text-[14px] text-[#a1a1a6]">
-            Sign in with Pinterest inside the desktop webview or connect an API v5 OAuth token
-          </p>
+          <p className="mt-1 text-[14px] text-[#a1a1a6]">{t.accountSubtitle}</p>
         </div>
 
         {auth.connected && (
           <button
             type="button"
             onClick={onDisconnect}
-            className="flex h-9 items-center gap-2 rounded-[8px] border hairline bg-[#19191b] px-4 text-[13px] font-medium text-[#e5484d] transition-colors duration-150 hover:bg-[#232325]"
+            className="flex h-9 items-center gap-2 rounded-[8px] border hairline bg-[#19191b] px-4 text-[13px] font-medium text-[#e5484d] hover:bg-[#232325]"
           >
             <LogOut className="h-4 w-4" strokeWidth={1.5} />
-            Disconnect
+            {t.disconnect}
           </button>
         )}
       </div>
@@ -100,8 +111,18 @@ export function AccountView({
       {/* Current status banner */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-[12px] border hairline bg-[#19191b] p-5">
         <div className="flex items-center gap-3.5">
-          <div className="flex h-11 w-11 items-center justify-center rounded-[10px] bg-[#232325] text-[14px] font-medium text-[#ededed]">
-            {auth.username ? auth.username.slice(0, 2).toUpperCase() : "PT"}
+          <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-[10px] bg-[#232325] text-[14px] font-medium text-[#ededed]">
+            {auth.avatarUrl ? (
+              <img
+                src={auth.avatarUrl}
+                alt={auth.username || "Pinterest"}
+                className="h-full w-full object-cover"
+              />
+            ) : auth.username ? (
+              auth.username.slice(0, 2).toUpperCase()
+            ) : (
+              "PT"
+            )}
           </div>
           <div>
             <div className="flex items-center gap-2 text-[15px] font-medium text-[#ededed]">
@@ -111,15 +132,15 @@ export function AccountView({
                   <span>{auth.accountName || `@${auth.username}`}</span>
                 </>
               ) : (
-                <span>Not signed in to Pinterest</span>
+                <span>{t.notSignedIn}</span>
               )}
             </div>
             <div className="mt-0.5 text-[13px] text-[#85858b]">
               {auth.connected
                 ? auth.mode === "oauth_token"
-                  ? "Authenticated via Pinterest API v5 OAuth token (shared with MCP server)"
-                  : "Signed in via desktop Pinterest webview"
-                : "Sign in below to access your boards and authenticated search limits"}
+                  ? t.connectedOauthDesc
+                  : t.connectedWebviewDesc
+                : t.notSignedDesc}
             </div>
           </div>
         </div>
@@ -127,10 +148,10 @@ export function AccountView({
           <button
             type="button"
             onClick={onRefreshBoards}
-            className="flex h-9 items-center gap-2 rounded-[8px] border hairline bg-[#232325] px-3.5 text-[13px] text-[#ededed] transition-colors duration-150 hover:bg-[#2a2a2d]"
+            className="flex h-9 items-center gap-2 rounded-[8px] border hairline bg-[#232325] px-3.5 text-[13px] text-[#ededed] hover:bg-[#2a2a2d]"
           >
             <RefreshCw className="h-4 w-4 text-[#a1a1a6]" strokeWidth={1.5} />
-            Refresh boards
+            {t.refreshBoards}
           </button>
         )}
       </div>
@@ -148,46 +169,45 @@ export function AccountView({
 
       {/* Two login methods */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* Method 1: Native Tauri Webview Login */}
+        {/* Method 1: Native Tauri Webview Login with Auto-Capture */}
         <section className="flex flex-col rounded-[12px] border hairline bg-[#19191b] p-6">
           <div className="flex items-center gap-2.5 text-[15px] font-medium text-[#ededed]">
             <LogIn className="h-4 w-4 text-[#a1a1a6]" strokeWidth={1.5} />
-            Interactive Pinterest login
+            {t.interactiveTitle}
           </div>
           <p className="mt-2 text-[13px] leading-relaxed text-[#a1a1a6]">
-            Opens Pinterest directly in a native Tauri v2 window so you can sign in with your
-            account (Google, email, or 2FA) without leaving the app.
+            {t.interactiveBody}
           </p>
 
           <div className="mt-5">
             <button
               type="button"
               onClick={onOpenWebviewLogin}
-              className="flex h-9 items-center gap-2 rounded-[8px] bg-[#d92d3a] px-4 text-[13px] font-medium text-white transition-colors duration-150 hover:bg-[#c42330]"
+              className="flex h-9 items-center gap-2 rounded-[8px] bg-[#d92d3a] px-4 text-[13px] font-medium text-white btn-primary-highlight hover:bg-[#c42330]"
             >
               <ExternalLink className="h-4 w-4" strokeWidth={1.5} />
-              Open Pinterest login window
+              {t.openLoginBtn}
             </button>
           </div>
 
           <form onSubmit={handleWebviewConfirm} className="mt-6 border-t hairline pt-5">
-            <label className="block text-[12px] text-[#a1a1a6]">
-              Confirm your Pinterest handle after signing in
+            <label className="block text-[12px] text-[#85858b]">
+              {t.manualOverrideLabel}
             </label>
             <div className="mt-2 flex gap-2">
               <input
                 type="text"
                 value={webviewUsername}
                 onChange={(e) => setWebviewUsername(e.target.value)}
-                placeholder="username"
+                placeholder="@username"
                 className="h-9 flex-1 rounded-[8px] border hairline bg-[#141415] px-3 text-[13px] text-[#ededed] placeholder:text-[#85858b] focus:border-[#ededed]/30 focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={busy || !webviewUsername.trim()}
-                className="h-9 rounded-[8px] border hairline bg-[#232325] px-3.5 text-[13px] font-medium text-[#ededed] transition-colors duration-150 hover:bg-[#2a2a2d] disabled:opacity-40"
+                className="h-9 rounded-[8px] border hairline bg-[#232325] px-3.5 text-[13px] font-medium text-[#ededed] hover:bg-[#2a2a2d] disabled:opacity-40"
               >
-                Save session
+                {t.saveSessionBtn}
               </button>
             </div>
           </form>
@@ -197,17 +217,17 @@ export function AccountView({
         <section className="flex flex-col rounded-[12px] border hairline bg-[#19191b] p-6">
           <div className="flex items-center gap-2.5 text-[15px] font-medium text-[#ededed]">
             <KeyRound className="h-4 w-4 text-[#a1a1a6]" strokeWidth={1.5} />
-            Pinterest API v5 OAuth token
+            {t.oauthTitle}
           </div>
           <p className="mt-2 text-[13px] leading-relaxed text-[#a1a1a6]">
-            Connect an official Pinterest Developer OAuth access token (scopes: boards:read,
-            pins:read, user_accounts:read) for full board listing and API search in both the panel
-            and MCP server.
+            {t.oauthBody}
           </p>
 
           <form onSubmit={handleTokenSubmit} className="mt-5 flex flex-col gap-3">
             <div>
-              <label className="block text-[12px] text-[#a1a1a6]">Access token</label>
+              <label className="block text-[12px] text-[#a1a1a6]">
+                {t.accessTokenLabel}
+              </label>
               <input
                 type="password"
                 value={token}
@@ -217,21 +237,20 @@ export function AccountView({
               />
             </div>
             <div className="flex items-center justify-between gap-2">
-              <a
-                href="https://developers.pinterest.com/apps/"
-                target="_blank"
-                rel="noreferrer"
+              <button
+                type="button"
+                onClick={() => void openExternalUrl("https://developers.pinterest.com/apps/")}
                 className="inline-flex items-center gap-1 text-[12px] text-[#a1a1a6] hover:text-[#ededed]"
               >
                 Pinterest Developers
                 <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
-              </a>
+              </button>
               <button
                 type="submit"
                 disabled={busy || !token.trim()}
-                className="h-9 rounded-[8px] bg-[#ededed] px-4 text-[13px] font-medium text-[#141415] transition-colors duration-150 hover:bg-white disabled:opacity-40"
+                className="h-9 rounded-[8px] bg-[#ededed] px-4 text-[13px] font-medium text-[#141415] hover:bg-white disabled:opacity-40"
               >
-                {busy ? "Verifying" : "Verify and connect"}
+                {busy ? t.verifyingBtn : t.verifyConnectBtn}
               </button>
             </div>
           </form>
@@ -243,7 +262,7 @@ export function AccountView({
         <section className="rounded-[12px] border hairline bg-[#19191b] p-6">
           <div className="flex items-center gap-2 text-[15px] font-medium text-[#ededed]">
             <LayoutGrid className="h-4 w-4 text-[#a1a1a6]" strokeWidth={1.5} />
-            Your Pinterest boards
+            {t.yourBoardsTitle}
           </div>
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {boards.map((board) => (

@@ -1,9 +1,12 @@
 // C:\Users\Admin\.gemini\antigravity\scratch\pinterest-ui-research\app\src\components\PinDetailDrawer.tsx
 import { useEffect, useState } from "react";
 import { Bookmark, Check, ExternalLink, X } from "lucide-react";
+import { openExternalUrl } from "../lib/bridge";
+import { STRINGS, type Lang } from "../lib/i18n";
 import type { PinItem, SelectedReference } from "../types";
 
 interface PinDetailDrawerProps {
+  lang: Lang;
   pin: PinItem | null;
   selectedRef?: SelectedReference;
   onClose: () => void;
@@ -12,12 +15,14 @@ interface PinDetailDrawerProps {
 }
 
 export function PinDetailDrawer({
+  lang,
   pin,
   selectedRef,
   onClose,
   onSaveSelection,
   onRemoveSelection,
 }: PinDetailDrawerProps) {
+  const t = STRINGS[lang];
   const [note, setNote] = useState("");
   const [tagsText, setTagsText] = useState("");
   const [saving, setSaving] = useState(false);
@@ -103,17 +108,16 @@ export function PinDetailDrawer({
               <dd className="mt-0.5 truncate font-mono text-[#a1a1a6]">{pin.id}</dd>
             </div>
             <div>
-              <dt className="text-[#85858b]">Source</dt>
+              <dt className="text-[#85858b]">{t.sourceLabel}</dt>
               <dd className="mt-0.5">
-                <a
-                  href={pin.sourceUrl}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  onClick={() => void openExternalUrl(pin.sourceUrl)}
                   className="inline-flex items-center gap-1 text-[#ededed] hover:underline"
                 >
-                  Open pin
+                  {t.openPin}
                   <ExternalLink className="h-3 w-3 text-[#85858b]" strokeWidth={1.5} />
-                </a>
+                </button>
               </dd>
             </div>
           </dl>

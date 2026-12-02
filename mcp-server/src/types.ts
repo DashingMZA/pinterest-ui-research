@@ -41,6 +41,8 @@ export interface PinterestAuthState {
   accountName?: string;
   avatarUrl?: string;
   accessToken?: string;
+  sessionCookie?: string;
+  csrfToken?: string;
   updatedAt?: string;
 }
 

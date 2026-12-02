@@ -42,6 +42,16 @@ body,
   color: #ededed;
   font-family: var(--font-sans);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input,
+textarea,
+pre,
+code {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .tabular-nums {

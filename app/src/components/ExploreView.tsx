@@ -7,9 +7,12 @@ import {
   Search,
   SlidersHorizontal,
 } from "lucide-react";
+import { openExternalUrl } from "../lib/bridge";
+import { STRINGS, type Lang } from "../lib/i18n";
 import type { PinItem, UiCategory } from "../types";
 
 interface ExploreViewProps {
+  lang: Lang;
   pins: PinItem[];
   loading: boolean;
   error: string | null;
@@ -39,6 +42,7 @@ const QUICK_PROMPTS = [
 ];
 
 export function ExploreView({
+  lang,
   pins,
   loading,
   error,
@@ -48,6 +52,16 @@ export function ExploreView({
   onToggleSelect,
   onInspectPin,
 }: ExploreViewProps) {
+  const t = STRINGS[lang];
+  const categoryLabels: Record<UiCategory, string> = {
+    all: t.catAll,
+    dashboard: t.catDashboard,
+    mobile: t.catMobile,
+    "design system": t.catDesignSystem,
+    landing: t.catLanding,
+    typography: t.catTypography,
+    "dark ui": t.catDarkUi,
+  };
   const [query, setQuery] = useState("minimal dark dashboard ui");
   const [category, setCategory] = useState<UiCategory>("all");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -76,10 +90,10 @@ export function ExploreView({
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-[28px] font-medium leading-[1.15] tracking-tight text-[#ededed]">
-              Explore Pinterest UI
+              {t.exploreTitle}
             </h1>
             <p className="mt-1 text-[14px] text-[#a1a1a6]">
-              Search Pinterest directly and bookmark UI references for your AI agents
+              {t.exploreSubtitle}
             </p>
           </div>
           {lastSource && (
@@ -100,7 +114,7 @@ export function ExploreView({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search UI references on Pinterest"
+              placeholder={t.searchPlaceholder}
               className="h-10 w-full rounded-[8px] border hairline bg-[#19191b] pr-14 pl-10 text-[14px] text-[#ededed] placeholder:text-[#85858b] focus:border-[#ededed]/30 focus:outline-none"
             />
             <kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded-[4px] border hairline bg-[#232325] px-1.5 py-0.5 font-mono text-[11px] text-[#85858b]">
@@ -110,9 +124,9 @@ export function ExploreView({
           <button
             type="submit"
             disabled={loading}
-            className="flex h-10 items-center gap-2 rounded-[8px] bg-[#d92d3a] px-5 text-[14px] font-medium text-white transition-colors duration-150 hover:bg-[#c42330] disabled:opacity-50"
+            className="flex h-10 items-center gap-2 rounded-[8px] bg-[#d92d3a] px-5 text-[14px] font-medium text-white btn-primary-highlight hover:bg-[#c42330] disabled:opacity-50"
           >
-            {loading ? "Searching" : "Search"}
+            {loading ? t.searchingBtn : t.searchBtn}
           </button>
         </form>
 
@@ -129,19 +143,21 @@ export function ExploreView({
                     void onSearch(query.trim(), cat.id);
                   }
                 }}
-                className={`h-8 rounded-[6px] px-3 text-[13px] transition-colors duration-150 ${
+                className={`h-8 rounded-[6px] px-3 text-[13px] ${
                   category === cat.id
                     ? "bg-[#232325] text-[#ededed] active-row-highlight"
                     : "text-[#a1a1a6] hover:bg-[#19191b] hover:text-[#ededed]"
                 }`}
               >
-                {cat.label}
+                {categoryLabels[cat.id]}
               </button>
             ))}
           </div>
           <div className="flex items-center gap-1.5 text-[12px] text-[#85858b]">
             <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} />
-            <span className="tabular-nums">{pins.length} pins loaded</span>
+            <span className="tabular-nums">
+              {pins.length} {t.pinsLoaded}
+            </span>
           </div>
         </div>
       </div>
@@ -241,15 +257,14 @@ export function ExploreView({
                       <span className="truncate">{pin.author}</span>
                     </div>
                   </div>
-                  <a
-                    href={pin.sourceUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    title="Open on Pinterest"
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[#85858b] transition-colors duration-150 hover:bg-[#232325] hover:text-[#ededed]"
+                  <button
+                    type="button"
+                    onClick={() => void openExternalUrl(pin.sourceUrl)}
+                    title={t.openPin}
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[#85858b] hover:bg-[#232325] hover:text-[#ededed]"
                   >
                     <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  </a>
+                  </button>
                 </figcaption>
               </figure>
             );

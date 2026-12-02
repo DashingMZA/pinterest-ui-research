@@ -86,6 +86,14 @@ export async function openPinterestLoginWindow(): Promise<void> {
   window.open("https://www.pinterest.com/login/", "_blank", "noopener,noreferrer");
 }
 
+export async function openExternalUrl(url: string): Promise<void> {
+  if (isTauriRuntime()) {
+    await invoke("open_external_url", { url });
+    return;
+  }
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
 export async function saveWebviewLogin(username: string): Promise<SharedState> {
   if (isTauriRuntime()) {
     return invoke<SharedState>("save_webview_login", { username });

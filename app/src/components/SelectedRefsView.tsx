@@ -1,10 +1,12 @@
 // C:\Users\Admin\.gemini\antigravity\scratch\pinterest-ui-research\app\src\components\SelectedRefsView.tsx
 import { useState } from "react";
 import { Check, Copy, ExternalLink, Pencil, Trash2 } from "lucide-react";
-import { formatReferencesAsPrompt } from "../lib/bridge";
+import { formatReferencesAsPrompt, openExternalUrl } from "../lib/bridge";
+import { STRINGS, type Lang } from "../lib/i18n";
 import type { SelectedReference } from "../types";
 
 interface SelectedRefsViewProps {
+  lang: Lang;
   references: SelectedReference[];
   onInspect: (ref: SelectedReference) => void;
   onRemove: (pinId: string) => Promise<void>;
@@ -12,11 +14,13 @@ interface SelectedRefsViewProps {
 }
 
 export function SelectedRefsView({
+  lang,
   references,
   onInspect,
   onRemove,
   onGoExplore,
 }: SelectedRefsViewProps) {
+  const t = STRINGS[lang];
   const [copied, setCopied] = useState(false);
 
   const handleCopyPrompt = async () => {
@@ -31,11 +35,9 @@ export function SelectedRefsView({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-[28px] font-medium leading-[1.15] tracking-tight text-[#ededed]">
-            Selected references
+            {t.refsTitle}
           </h1>
-          <p className="mt-1 text-[14px] text-[#a1a1a6]">
-            Curated UI pins shared automatically with connected AI agents via MCP
-          </p>
+          <p className="mt-1 text-[14px] text-[#a1a1a6]">{t.refsSubtitle}</p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -43,17 +45,17 @@ export function SelectedRefsView({
             type="button"
             disabled={references.length === 0}
             onClick={handleCopyPrompt}
-            className="flex h-9 items-center gap-2 rounded-[8px] border hairline bg-[#19191b] px-4 text-[13px] font-medium text-[#ededed] transition-colors duration-150 hover:bg-[#232325] disabled:opacity-40"
+            className="flex h-9 items-center gap-2 rounded-[8px] border hairline bg-[#19191b] px-4 text-[13px] font-medium text-[#ededed] hover:bg-[#232325] disabled:opacity-40"
           >
             {copied ? (
               <>
                 <Check className="h-4 w-4 text-[#4cc38a]" strokeWidth={1.5} />
-                Copied prompt context
+                {t.copiedPrompt}
               </>
             ) : (
               <>
                 <Copy className="h-4 w-4 text-[#a1a1a6]" strokeWidth={1.5} />
-                Copy for AI prompt
+                {t.copyForAi}
               </>
             )}
           </button>
@@ -63,18 +65,17 @@ export function SelectedRefsView({
       {references.length === 0 ? (
         <div className="rounded-[12px] border hairline bg-[#19191b] p-8">
           <div className="text-[15px] font-medium text-[#ededed]">
-            No UI references selected yet
+            {t.noRefsTitle}
           </div>
           <p className="mt-1.5 max-w-[520px] text-[14px] leading-relaxed text-[#a1a1a6]">
-            Select pins from Explore or Live research. Any pin saved here is immediately returned
-            when an AI calls pinterest_get_selected_references.
+            {t.noRefsBody}
           </p>
           <button
             type="button"
             onClick={onGoExplore}
-            className="mt-5 h-9 rounded-[8px] bg-[#ededed] px-4 text-[13px] font-medium text-[#141415] transition-colors duration-150 hover:bg-white"
+            className="mt-5 h-9 rounded-[8px] bg-[#ededed] px-4 text-[13px] font-medium text-[#141415] hover:bg-white"
           >
-            Explore Pinterest pins
+            {t.goExploreBtn}
           </button>
         </div>
       ) : (
@@ -140,23 +141,22 @@ export function SelectedRefsView({
                 )}
 
                 <div className="mt-auto flex items-center justify-between border-t hairline pt-3 mt-4">
-                  <a
-                    href={ref.sourceUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 text-[12px] text-[#a1a1a6] transition-colors duration-150 hover:text-[#ededed]"
+                  <button
+                    type="button"
+                    onClick={() => void openExternalUrl(ref.sourceUrl)}
+                    className="inline-flex items-center gap-1.5 text-[12px] text-[#a1a1a6] hover:text-[#ededed]"
                   >
                     <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.5} />
                     Pinterest
-                  </a>
+                  </button>
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => onInspect(ref)}
-                      className="flex h-7 items-center gap-1 rounded-[6px] px-2 text-[12px] text-[#a1a1a6] transition-colors duration-150 hover:bg-[#232325] hover:text-[#ededed]"
+                      className="flex h-7 items-center gap-1 rounded-[6px] px-2 text-[12px] text-[#a1a1a6] hover:bg-[#232325] hover:text-[#ededed]"
                     >
                       <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
-                      Edit note
+                      {t.editNote}
                     </button>
                     <button
                       type="button"

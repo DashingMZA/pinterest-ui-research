@@ -1,11 +1,14 @@
 // C:\Users\Admin\.gemini\antigravity\scratch\pinterest-ui-research\app\src\components\TitleBar.tsx
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ArrowDownToLine, Copy, Minus, RefreshCw, Square, X } from "lucide-react";
+import { ArrowDownToLine, Copy, Globe, Minus, RefreshCw, Square, X } from "lucide-react";
 import { isTauriRuntime } from "../lib/bridge";
+import { STRINGS, type Lang } from "../lib/i18n";
 import type { UpdateInfo } from "../types";
 
 interface TitleBarProps {
+  lang: Lang;
+  onToggleLang: () => void;
   bridgeOnline: boolean;
   activeTitle: string;
   updateInfo: UpdateInfo | null;
@@ -16,6 +19,8 @@ interface TitleBarProps {
 }
 
 export function TitleBar({
+  lang,
+  onToggleLang,
   bridgeOnline,
   activeTitle,
   updateInfo,
@@ -24,6 +29,7 @@ export function TitleBar({
   onCheckUpdate,
   onInstallUpdate,
 }: TitleBarProps) {
+  const t = STRINGS[lang];
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
@@ -94,36 +100,42 @@ export function TitleBar({
         </span>
       </div>
 
-      {/* Right: GitHub updater + telemetry pill + window controls */}
+      {/* Right: Language + GitHub updater + telemetry pill + window controls */}
       <div className="flex items-center gap-1">
+        <button
+          type="button"
+          onClick={onToggleLang}
+          title={lang === "pt" ? "Switch to English" : "Mudar para Português"}
+          className="mr-1 flex h-7 items-center gap-1.5 rounded-[6px] border hairline bg-[#141415] px-2 font-mono text-[11px] text-[#a1a1a6] hover:bg-[#232325] hover:text-[#ededed]"
+        >
+          <Globe className="h-3 w-3 text-[#85858b]" strokeWidth={1.5} />
+          <span>{lang === "pt" ? "PT" : "EN"}</span>
+        </button>
+
         {updateInfo?.hasUpdate ? (
           <button
             type="button"
             disabled={installingUpdate}
             onClick={onInstallUpdate}
-            title={`Download and install v${updateInfo.latestVersion} from GitHub Releases`}
+            title={`v${updateInfo.latestVersion}`}
             className="mr-1.5 flex h-7 items-center gap-1.5 rounded-[6px] bg-[#d92d3a] px-2.5 text-[11px] font-medium text-white btn-primary-highlight hover:bg-[#c42330] disabled:opacity-50"
           >
             <ArrowDownToLine className="h-3.5 w-3.5" strokeWidth={1.5} />
-            {installingUpdate ? "Downloading" : `Update v${updateInfo.latestVersion}`}
+            {installingUpdate ? t.downloading : `${t.updateBtn} v${updateInfo.latestVersion}`}
           </button>
         ) : (
           <button
             type="button"
             disabled={checkingUpdate}
             onClick={onCheckUpdate}
-            title={
-              updateInfo
-                ? `Up to date (v${updateInfo.currentVersion}) — Click to check GitHub Releases`
-                : "Check GitHub Releases for updates"
-            }
+            title={`v${updateInfo?.currentVersion ?? "1.0.4"}`}
             className="mr-1 flex h-7 items-center gap-1.5 rounded-[6px] border hairline bg-[#141415] px-2 font-mono text-[11px] text-[#85858b] hover:bg-[#232325] hover:text-[#ededed] disabled:opacity-50"
           >
             <RefreshCw
               className={`h-3 w-3 ${checkingUpdate ? "animate-spin" : ""}`}
               strokeWidth={1.5}
             />
-            <span>v{updateInfo?.currentVersion ?? "1.0.3"}</span>
+            <span>v{updateInfo?.currentVersion ?? "1.0.4"}</span>
           </button>
         )}
 
@@ -136,14 +148,14 @@ export function TitleBar({
               bridgeOnline ? "bg-[#4cc38a]" : "bg-[#e5484d]"
             }`}
           />
-          <span>{bridgeOnline ? "MCP :47821" : "MCP offline"}</span>
+          <span>{bridgeOnline ? t.mcpOnline : t.mcpOffline}</span>
         </div>
 
         <button
           type="button"
           onClick={handleMinimize}
-          aria-label="Minimize window"
-          title="Minimize"
+          aria-label={t.minimize}
+          title={t.minimize}
           className="flex h-8 w-9 items-center justify-center rounded-[6px] text-[#a1a1a6] hover:bg-[#232325] hover:text-[#ededed]"
         >
           <Minus className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -152,8 +164,8 @@ export function TitleBar({
         <button
           type="button"
           onClick={handleToggleMaximize}
-          aria-label={maximized ? "Restore window" : "Maximize window"}
-          title={maximized ? "Restore" : "Maximize"}
+          aria-label={maximized ? t.restore : t.maximize}
+          title={maximized ? t.restore : t.maximize}
           className="flex h-8 w-9 items-center justify-center rounded-[6px] text-[#a1a1a6] hover:bg-[#232325] hover:text-[#ededed]"
         >
           {maximized ? (
@@ -166,8 +178,8 @@ export function TitleBar({
         <button
           type="button"
           onClick={handleClose}
-          aria-label="Close window"
-          title="Close"
+          aria-label={t.close}
+          title={t.close}
           className="flex h-8 w-9 items-center justify-center rounded-[6px] text-[#a1a1a6] hover:bg-[#d92d3a] hover:text-white"
         >
           <X className="h-4 w-4" strokeWidth={1.5} />

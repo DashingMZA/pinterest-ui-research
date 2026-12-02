@@ -9,9 +9,11 @@ import {
   Search,
   Terminal,
 } from "lucide-react";
+import { STRINGS, type Lang } from "../lib/i18n";
 import type { PinItem, ResearchEvent, SharedState } from "../types";
 
 interface LiveResearchViewProps {
+  lang: Lang;
   state: SharedState;
   bridgeOnline: boolean;
   onRefresh: () => Promise<void>;
@@ -31,6 +33,7 @@ function formatTime(iso: string): string {
 }
 
 export function LiveResearchView({
+  lang,
   state,
   bridgeOnline,
   onRefresh,
@@ -39,6 +42,7 @@ export function LiveResearchView({
   onInspectPin,
   onOpenMcpSetup,
 }: LiveResearchViewProps) {
+  const t = STRINGS[lang];
   const [simulating, setSimulating] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [filterActor, setFilterActor] = useState<"all" | "ai" | "user">("all");
@@ -80,32 +84,30 @@ export function LiveResearchView({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-[28px] font-medium leading-[1.15] tracking-tight text-[#ededed]">
-            Live AI research
+            {t.liveTitle}
           </h1>
-          <p className="mt-1 text-[14px] text-[#a1a1a6]">
-            Monitor every Pinterest query, pin inspection, and reference saved by connected AI agents
-          </p>
+          <p className="mt-1 text-[14px] text-[#a1a1a6]">{t.liveSubtitle}</p>
         </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={handleRefresh}
-            className="flex h-9 items-center gap-2 rounded-[8px] border hairline bg-[#19191b] px-3.5 text-[13px] font-medium text-[#ededed] transition-colors duration-150 hover:bg-[#232325]"
+            className="flex h-9 items-center gap-2 rounded-[8px] border hairline bg-[#19191b] px-3.5 text-[13px] font-medium text-[#ededed] hover:bg-[#232325]"
           >
             <RefreshCw
               className={`h-4 w-4 text-[#a1a1a6] ${refreshing ? "animate-spin" : ""}`}
               strokeWidth={1.5}
             />
-            Sync state
+            {t.syncState}
           </button>
           <button
             type="button"
             disabled={simulating}
             onClick={handleSimulate}
-            className="flex h-9 items-center gap-2 rounded-[8px] bg-[#ededed] px-4 text-[13px] font-medium text-[#141415] transition-colors duration-150 hover:bg-white disabled:opacity-50"
+            className="flex h-9 items-center gap-2 rounded-[8px] bg-[#ededed] px-4 text-[13px] font-medium text-[#141415] hover:bg-white disabled:opacity-50"
           >
             <Play className="h-4 w-4" strokeWidth={1.5} />
-            {simulating ? "Running test query" : "Test AI search"}
+            {simulating ? t.runningTest : t.testAiSearch}
           </button>
         </div>
       </div>
@@ -113,28 +115,28 @@ export function LiveResearchView({
       {/* Stat row — numbers only, unslop craft */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-[12px] border hairline bg-[#19191b] p-5">
-          <div className="text-[13px] text-[#a1a1a6]">AI queries logged</div>
+          <div className="text-[13px] text-[#a1a1a6]">{t.statAiQueries}</div>
           <div className="mt-2 font-mono text-[30px] font-medium leading-none tabular-nums text-[#ededed]">
             {aiEvents.length}
           </div>
           <div className="mt-2 text-[12px] text-[#85858b]">
-            {state.events.length} total events in local history
+            {state.events.length} {t.statTotalEvents}
           </div>
         </div>
 
         <div className="rounded-[12px] border hairline bg-[#19191b] p-5">
-          <div className="text-[13px] text-[#a1a1a6]">Selected UI references</div>
+          <div className="text-[13px] text-[#a1a1a6]">{t.statSelectedRefs}</div>
           <div className="mt-2 font-mono text-[30px] font-medium leading-none tabular-nums text-[#ededed]">
             {state.selectedReferences.length}
           </div>
           <div className="mt-2 text-[12px] text-[#85858b]">
-            Exposed to MCP via get_selected_references
+            {t.statMcpExposed}
           </div>
         </div>
 
         <div className="rounded-[12px] border hairline bg-[#19191b] p-5">
           <div className="flex items-center justify-between text-[13px] text-[#a1a1a6]">
-            <span>Local MCP bridge</span>
+            <span>{t.statLocalBridge}</span>
             <span
               className={`h-2 w-2 rounded-full ${
                 bridgeOnline ? "bg-[#4cc38a]" : "bg-[#e5484d]"
@@ -145,7 +147,7 @@ export function LiveResearchView({
             127.0.0.1:47821
           </div>
           <div className="mt-2 text-[12px] text-[#85858b]">
-            {bridgeOnline ? "Listening for stdio MCP tool calls" : "Bridge offline"}
+            {bridgeOnline ? t.statBridgeOnline : t.statBridgeOffline}
           </div>
         </div>
       </div>
@@ -158,23 +160,23 @@ export function LiveResearchView({
               key={tab}
               type="button"
               onClick={() => setFilterActor(tab)}
-              className={`h-8 rounded-[6px] px-3 text-[13px] transition-colors duration-150 ${
+              className={`h-8 rounded-[6px] px-3 text-[13px] ${
                 filterActor === tab
                   ? "bg-[#232325] text-[#ededed] active-row-highlight"
                   : "text-[#85858b] hover:text-[#ededed]"
               }`}
             >
-              {tab === "all" ? "All activity" : tab === "ai" ? "AI agent" : "Manual"}
+              {tab === "all" ? t.filterAll : tab === "ai" ? t.filterAi : t.filterManual}
             </button>
           ))}
         </div>
         <button
           type="button"
           onClick={onOpenMcpSetup}
-          className="flex items-center gap-1.5 text-[13px] text-[#a1a1a6] transition-colors duration-150 hover:text-[#ededed]"
+          className="flex items-center gap-1.5 text-[13px] text-[#a1a1a6] hover:text-[#ededed]"
         >
           <Terminal className="h-4 w-4 text-[#85858b]" strokeWidth={1.5} />
-          MCP config
+          {t.mcpConfig}
         </button>
       </div>
 
@@ -182,27 +184,26 @@ export function LiveResearchView({
       {visibleEvents.length === 0 ? (
         <div className="flex flex-col items-start justify-center rounded-[12px] border hairline bg-[#19191b] p-8">
           <div className="text-[15px] font-medium text-[#ededed]">
-            Waiting for AI research activity
+            {t.waitingTitle}
           </div>
           <p className="mt-1.5 max-w-[540px] text-[14px] leading-relaxed text-[#a1a1a6]">
-            Connect your AI agent to the pinterest-ui-research MCP server and ask it to research UI
-            patterns on Pinterest. Every query and inspected pin will stream here in real time.
+            {t.waitingBody}
           </p>
           <div className="mt-5 flex items-center gap-2">
             <button
               type="button"
               onClick={handleSimulate}
-              className="flex h-9 items-center gap-2 rounded-[8px] bg-[#d92d3a] px-4 text-[13px] font-medium text-white transition-colors duration-150 hover:bg-[#c42330]"
+              className="flex h-9 items-center gap-2 rounded-[8px] bg-[#d92d3a] px-4 text-[13px] font-medium text-white btn-primary-highlight hover:bg-[#c42330]"
             >
               <Search className="h-4 w-4" strokeWidth={1.5} />
-              Run live Pinterest test query
+              {t.runLiveTest}
             </button>
             <button
               type="button"
               onClick={onOpenMcpSetup}
-              className="flex h-9 items-center gap-2 rounded-[8px] border hairline bg-[#232325] px-4 text-[13px] font-medium text-[#ededed] transition-colors duration-150 hover:bg-[#2a2a2d]"
+              className="flex h-9 items-center gap-2 rounded-[8px] border hairline bg-[#232325] px-4 text-[13px] font-medium text-[#ededed] hover:bg-[#2a2a2d]"
             >
-              View MCP setup
+              {t.viewMcpSetup}
             </button>
           </div>
         </div>

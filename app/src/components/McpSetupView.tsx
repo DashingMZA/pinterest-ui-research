@@ -1,8 +1,10 @@
 // C:\Users\Admin\.gemini\antigravity\scratch\pinterest-ui-research\app\src\components\McpSetupView.tsx
 import { useState } from "react";
 import { Check, Copy, Terminal } from "lucide-react";
+import { STRINGS, type Lang } from "../lib/i18n";
 
 interface McpSetupViewProps {
+  lang: Lang;
   bridgeOnline: boolean;
 }
 
@@ -33,7 +35,8 @@ const TOOLS = [
   { name: "pinterest_get_session_status", desc: "Check login mode, state path, and recent AI search history" },
 ];
 
-export function McpSetupView({ bridgeOnline }: McpSetupViewProps) {
+export function McpSetupView({ lang, bridgeOnline }: McpSetupViewProps) {
+  const t = STRINGS[lang];
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
@@ -46,18 +49,16 @@ export function McpSetupView({ bridgeOnline }: McpSetupViewProps) {
     <div className="mx-auto flex w-full max-w-[1160px] flex-col gap-6 px-8 py-6">
       <div>
         <h1 className="text-[28px] font-medium leading-[1.15] tracking-tight text-[#ededed]">
-          MCP connection
+          {t.mcpTitle}
         </h1>
-        <p className="mt-1 text-[14px] text-[#a1a1a6]">
-          Add this stdio server configuration to Antigravity, Claude Desktop, Cursor, or any MCP client
-        </p>
+        <p className="mt-1 text-[14px] text-[#a1a1a6]">{t.mcpSubtitle}</p>
       </div>
 
       {/* Bridge health */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="rounded-[12px] border hairline bg-[#19191b] p-5">
           <div className="flex items-center justify-between text-[13px] text-[#a1a1a6]">
-            <span>Panel live bridge</span>
+            <span>{t.bridgeCardTitle}</span>
             <span
               className={`h-2 w-2 rounded-full ${
                 bridgeOnline ? "bg-[#4cc38a]" : "bg-[#e5484d]"
@@ -67,19 +68,15 @@ export function McpSetupView({ bridgeOnline }: McpSetupViewProps) {
           <div className="mt-2 font-mono text-[15px] text-[#ededed]">
             http://127.0.0.1:47821
           </div>
-          <div className="mt-1 text-[12px] text-[#85858b]">
-            Receives real-time tool events from pinterest-ui-research-mcp
-          </div>
+          <div className="mt-1 text-[12px] text-[#85858b]">{t.bridgeCardDesc}</div>
         </div>
 
         <div className="rounded-[12px] border hairline bg-[#19191b] p-5">
-          <div className="text-[13px] text-[#a1a1a6]">Shared state file</div>
+          <div className="text-[13px] text-[#a1a1a6]">{t.stateCardTitle}</div>
           <div className="mt-2 truncate font-mono text-[15px] text-[#ededed]">
             ~/.pinterest-ui-research/state.json
           </div>
-          <div className="mt-1 text-[12px] text-[#85858b]">
-            Synchronizes selected UI references and auth tokens across restarts
-          </div>
+          <div className="mt-1 text-[12px] text-[#85858b]">{t.stateCardDesc}</div>
         </div>
       </div>
 
@@ -93,17 +90,17 @@ export function McpSetupView({ bridgeOnline }: McpSetupViewProps) {
           <button
             type="button"
             onClick={handleCopy}
-            className="flex h-8 items-center gap-1.5 rounded-[6px] border hairline bg-[#232325] px-3 text-[12px] font-medium text-[#ededed] transition-colors duration-150 hover:bg-[#2a2a2d]"
+            className="flex h-8 items-center gap-1.5 rounded-[6px] border hairline bg-[#232325] px-3 text-[12px] font-medium text-[#ededed] hover:bg-[#2a2a2d]"
           >
             {copied ? (
               <>
                 <Check className="h-3.5 w-3.5 text-[#4cc38a]" strokeWidth={1.5} />
-                Copied
+                {t.copied}
               </>
             ) : (
               <>
                 <Copy className="h-3.5 w-3.5 text-[#a1a1a6]" strokeWidth={1.5} />
-                Copy JSON
+                {t.copyJson}
               </>
             )}
           </button>
@@ -116,7 +113,7 @@ export function McpSetupView({ bridgeOnline }: McpSetupViewProps) {
       {/* Tool table */}
       <section className="overflow-hidden rounded-[12px] border hairline bg-[#19191b]">
         <div className="border-b hairline px-5 py-3.5 text-[14px] font-medium text-[#ededed]">
-          Exposed MCP tools
+          {t.exposedTools}
         </div>
         <div className="divide-y divide-[rgba(237,237,237,0.08)]">
           {TOOLS.map((tool) => (

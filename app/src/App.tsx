@@ -15,6 +15,7 @@ import {
   downloadAndInstallUpdate,
   fetchPinterestBoards,
   getSharedState,
+  openExternalUrl,
   openPinterestLoginWindow,
   removeReference,
   saveWebviewLogin,
@@ -24,6 +25,7 @@ import {
   toggleSelectReference,
   updateReferenceNote,
 } from "./lib/bridge";
+import { getInitialLang, STRINGS, type Lang } from "./lib/i18n";
 import type {
   NavSection,
   PinItem,
@@ -42,8 +44,33 @@ const INITIAL_STATE: SharedState = {
 };
 
 export function App() {
+  const [lang, setLang] = useState<Lang>(() => getInitialLang());
   const [section, setSection] = useState<NavSection>("live");
   const [state, setState] = useState<SharedState>(INITIAL_STATE);
+
+  const toggleLang = useCallback(() => {
+    setLang((prev) => {
+      const next: Lang = prev === "pt" ? "en" : "pt";
+      try {
+        localStorage.setItem("pinscope-lang", next);
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
+  // Block default browser right-click context menu outside text inputs
+  useEffect(() => {
+    const handleContextMenu = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea") return;
+      e.preventDefault();
+    };
+    window.addEventListener("contextmenu", handleContextMenu);
+    return () => window.removeEventListener("contextmenu", handleContextMenu);
+  }, []);
   const [bridgeOnline, setBridgeOnline] = useState(true);
   const [explorePins, setExplorePins] = useState<PinItem[]>([]);
   const [exploreLoading, setExploreLoading] = useState(false);
@@ -77,7 +104,7 @@ export function App() {
         setInstallingUpdate(false);
       }
     } else if (updateInfo.releaseUrl) {
-      window.open(updateInfo.releaseUrl, "_blank", "noopener,noreferrer");
+      await openExternalUrl(updateInfo.releaseUrl);
     }
   }, [updateInfo]);
 
@@ -204,17 +231,20 @@ export function App() {
     setBoards([]);
   };
 
+  const t = STRINGS[lang];
   const sectionTitles: Record<NavSection, string> = {
-    live: "Live research",
-    explore: "Explore pins",
-    references: "Selected refs",
-    account: "Pinterest account",
-    mcp: "MCP connection",
+    live: t.live,
+    explore: t.explore,
+    references: t.references,
+    account: t.account,
+    mcp: t.mcp,
   };
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#141415] text-[#ededed]">
       <TitleBar
+        lang={lang}
+        onToggleLang={toggleLang}
         bridgeOnline={bridgeOnline}
         activeTitle={sectionTitles[section]}
         updateInfo={updateInfo}
@@ -226,6 +256,7 @@ export function App() {
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <Sidebar
+          lang={lang}
           active={section}
           onSelect={setSection}
           auth={state.auth}
@@ -237,6 +268,7 @@ export function App() {
           <div key={section} className="view-enter">
             {section === "live" && (
               <LiveResearchView
+                lang={lang}
                 state={state}
                 bridgeOnline={bridgeOnline}
                 onRefresh={loadState}
@@ -249,6 +281,7 @@ export function App() {
 
             {section === "explore" && (
               <ExploreView
+                lang={lang}
                 pins={explorePins}
                 loading={exploreLoading}
                 error={exploreError}
@@ -262,6 +295,7 @@ export function App() {
 
             {section === "references" && (
               <SelectedRefsView
+                lang={lang}
                 references={state.selectedReferences}
                 onInspect={setInspectedPin}
                 onRemove={handleRemoveSelection}
@@ -271,6 +305,7 @@ export function App() {
 
             {section === "account" && (
               <AccountView
+                lang={lang}
                 auth={state.auth}
                 boards={boards}
                 onOpenWebviewLogin={openPinterestLoginWindow}
@@ -281,12 +316,13 @@ export function App() {
               />
             )}
 
-            {section === "mcp" && <McpSetupView bridgeOnline={bridgeOnline} />}
+            {section === "mcp" && <McpSetupView lang={lang} bridgeOnline={bridgeOnline} />}
           </div>
         </main>
       </div>
 
       <PinDetailDrawer
+        lang={lang}
         pin={inspectedPin}
         selectedRef={selectedRefForDrawer}
         onClose={() => setInspectedPin(null)}

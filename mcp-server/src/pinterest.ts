@@ -69,7 +69,48 @@ async function searchWithOAuthToken(
     .filter((pin) => Boolean(pin.imageUrl));
 }
 
-async function searchPublicPinterest(query: string, limit: number): Promise<PinItem[]> {
+const BROWSER_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+async function bootstrapPinterestSession(query: string): Promise<{ cookieHeader: string; csrfToken: string }> {
+  const res = await fetch(
+    `https://www.pinterest.com/search/pins/?q=${encodeURIComponent(query)}`,
+    {
+      headers: {
+        "User-Agent": BROWSER_UA,
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+      },
+    }
+  );
+  const setCookies = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
+  const pairs: string[] = [];
+  let csrfToken = "";
+  for (const raw of setCookies) {
+    const first = raw.split(";")[0]?.trim();
+    if (!first) continue;
+    pairs.push(first);
+    if (first.startsWith("csrftoken=")) {
+      csrfToken = first.slice("csrftoken=".length);
+    }
+  }
+  return { cookieHeader: pairs.join("; "), csrfToken };
+}
+
+async function searchPublicPinterest(
+  query: string,
+  limit: number,
+  auth?: PinterestAuthState
+): Promise<PinItem[]> {
+  let cookieHeader = auth?.sessionCookie || "";
+  let csrfToken = auth?.csrfToken || "";
+
+  if (!cookieHeader || !csrfToken) {
+    const boot = await bootstrapPinterestSession(query);
+    if (!cookieHeader) cookieHeader = boot.cookieHeader;
+    if (!csrfToken) csrfToken = boot.csrfToken;
+  }
+
   const dataParam = JSON.stringify({
     options: {
       query,
@@ -88,8 +129,11 @@ async function searchPublicPinterest(query: string, limit: number): Promise<PinI
       Accept: "application/json, text/javascript, */*; q=0.01",
       "X-Requested-With": "XMLHttpRequest",
       "X-Pinterest-AppState": "active",
-      "User-Agent":
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+      "X-Pinterest-PWS-Handler": "www/search/[scope].js",
+      "X-CSRFToken": csrfToken,
+      Referer: "https://www.pinterest.com/",
+      Cookie: cookieHeader,
+      "User-Agent": BROWSER_UA,
     },
   });
 
@@ -198,7 +242,7 @@ export async function searchPinterestUI(
     }
   }
 
-  const pins = await searchPublicPinterest(fullQuery, limit);
+  const pins = await searchPublicPinterest(fullQuery, limit, auth);
   return { pins, source: "pinterest_public" };
 }
 

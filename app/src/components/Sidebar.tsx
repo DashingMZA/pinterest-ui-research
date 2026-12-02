@@ -7,9 +7,11 @@ import {
   UserCheck,
   User,
 } from "lucide-react";
+import { STRINGS, type Lang } from "../lib/i18n";
 import type { NavSection, PinterestAuthState } from "../types";
 
 interface SidebarProps {
+  lang: Lang;
   active: NavSection;
   onSelect: (section: NavSection) => void;
   auth: PinterestAuthState;
@@ -18,21 +20,23 @@ interface SidebarProps {
 }
 
 export function Sidebar({
+  lang,
   active,
   onSelect,
   auth,
   liveCount,
   selectedCount,
 }: SidebarProps) {
+  const t = STRINGS[lang];
   const researchItems: Array<{
     id: NavSection;
     label: string;
     icon: typeof Activity;
     count?: number;
   }> = [
-    { id: "live", label: "Live research", icon: Activity, count: liveCount },
-    { id: "explore", label: "Explore pins", icon: Compass },
-    { id: "references", label: "Selected refs", icon: Bookmark, count: selectedCount },
+    { id: "live", label: t.live, icon: Activity, count: liveCount },
+    { id: "explore", label: t.explore, icon: Compass },
+    { id: "references", label: t.references, icon: Bookmark, count: selectedCount },
   ];
 
   const systemItems: Array<{
@@ -40,8 +44,8 @@ export function Sidebar({
     label: string;
     icon: typeof Activity;
   }> = [
-    { id: "account", label: "Pinterest account", icon: auth.connected ? UserCheck : User },
-    { id: "mcp", label: "MCP connection", icon: Plug },
+    { id: "account", label: t.account, icon: auth.connected ? UserCheck : User },
+    { id: "mcp", label: t.mcp, icon: Plug },
   ];
 
   return (
@@ -49,7 +53,7 @@ export function Sidebar({
       {/* Research group */}
       <div>
         <div className="px-2 pb-2 text-[12px] font-normal text-[#85858b]">
-          Research
+          {t.navResearch}
         </div>
         <nav className="flex flex-col gap-1" aria-label="Research navigation">
           {researchItems.map((item) => {
@@ -89,7 +93,7 @@ export function Sidebar({
       {/* System group */}
       <div className="mt-6">
         <div className="px-2 pb-2 text-[12px] font-normal text-[#85858b]">
-          Connections
+          {t.navConnections}
         </div>
         <nav className="flex flex-col gap-1" aria-label="System navigation">
           {systemItems.map((item) => {
@@ -135,21 +139,27 @@ export function Sidebar({
           onClick={() => onSelect("account")}
           className="flex w-full items-center gap-3 rounded-[10px] border hairline bg-[#141415] p-2.5 text-left transition-colors duration-150 hover:bg-[#19191b]"
         >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[#232325] text-[12px] font-medium text-[#ededed]">
-            {auth.username ? auth.username.slice(0, 2).toUpperCase() : "PT"}
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-[8px] bg-[#232325] text-[12px] font-medium text-[#ededed]">
+            {auth.avatarUrl ? (
+              <img src={auth.avatarUrl} alt={auth.username || "Pinterest"} className="h-full w-full object-cover" />
+            ) : auth.username ? (
+              auth.username.slice(0, 2).toUpperCase()
+            ) : (
+              "PT"
+            )}
           </div>
           <div className="min-w-0 flex-1">
             <div className="truncate text-[13px] font-medium text-[#ededed]">
               {auth.connected
                 ? auth.accountName || `@${auth.username || "pinterest"}`
-                : "Pinterest not linked"}
+                : t.notLinked}
             </div>
             <div className="truncate text-[12px] text-[#85858b]">
               {auth.connected
                 ? auth.mode === "oauth_token"
-                  ? "API v5 OAuth"
-                  : "Webview session"
-                : "Sign in to sync boards"}
+                  ? t.apiOauth
+                  : t.webviewSession
+                : t.signInToSync}
             </div>
           </div>
         </button>

@@ -86,6 +86,10 @@ pub struct PinterestAuthState {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub access_token: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub session_cookie: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub csrf_token: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<String>,
 }
 
@@ -98,6 +102,8 @@ impl Default for PinterestAuthState {
             account_name: None,
             avatar_url: None,
             access_token: None,
+            session_cookie: None,
+            csrf_token: None,
             updated_at: None,
         }
     }
@@ -350,7 +356,42 @@ async fn run_pinterest_search(
         }
     }
 
-    // Public Pinterest search resource
+    // Public / Webview-session Pinterest search resource with CSRF cookie bootstrap
+    let saved_auth = load_state().auth;
+    let mut cookie_header = saved_auth.session_cookie.unwrap_or_default();
+    let mut csrf_token = saved_auth.csrf_token.unwrap_or_default();
+
+    let source_path = format!("/search/pins/?q={}", urlencoding::encode(&full_query));
+
+    if cookie_header.is_empty() || csrf_token.is_empty() {
+        let boot_url = format!("https://www.pinterest.com{}", source_path);
+        if let Ok(boot_resp) = client
+            .get(&boot_url)
+            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            .header("Accept-Language", "en-US,en;q=0.9")
+            .send()
+            .await
+        {
+            let mut pairs = Vec::new();
+            for val in boot_resp.headers().get_all(reqwest::header::SET_COOKIE) {
+                if let Ok(raw) = val.to_str() {
+                    if let Some(first) = raw.split(';').next() {
+                        let trimmed = first.trim();
+                        if !trimmed.is_empty() {
+                            pairs.push(trimmed.to_string());
+                            if let Some(tok) = trimmed.strip_prefix("csrftoken=") {
+                                csrf_token = tok.to_string();
+                            }
+                        }
+                    }
+                }
+            }
+            if !pairs.is_empty() {
+                cookie_header = pairs.join("; ");
+            }
+        }
+    }
+
     let data_json = serde_json::json!({
         "options": {
             "query": full_query,
@@ -361,18 +402,28 @@ async fn run_pinterest_search(
     })
     .to_string();
 
-    let source_path = format!("/search/pins/?q={}", urlencoding::encode(&full_query));
     let url = format!(
         "https://www.pinterest.com/resource/BaseSearchResource/get/?source_url={}&data={}",
         urlencoding::encode(&source_path),
         urlencoding::encode(&data_json)
     );
 
-    let resp = client
+    let mut req = client
         .get(&url)
         .header("Accept", "application/json, text/javascript, */*; q=0.01")
         .header("X-Requested-With", "XMLHttpRequest")
         .header("X-Pinterest-AppState", "active")
+        .header("X-Pinterest-PWS-Handler", "www/search/[scope].js")
+        .header("Referer", "https://www.pinterest.com/");
+
+    if !csrf_token.is_empty() {
+        req = req.header("X-CSRFToken", &csrf_token);
+    }
+    if !cookie_header.is_empty() {
+        req = req.header("Cookie", &cookie_header);
+    }
+
+    let resp = req
         .send()
         .await
         .map_err(|e| format!("Network error querying Pinterest: {}", e))?;
@@ -628,6 +679,53 @@ fn remove_reference(app: AppHandle, pin_id: String) -> Result<SharedState, Strin
     Ok(state)
 }
 
+async fn fetch_pinterest_webview_profile(
+    cookie_header: &str,
+    csrf_token: &str,
+) -> Option<(String, String, Option<String>)> {
+    let client = reqwest::Client::builder()
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+        .build()
+        .ok()?;
+
+    let url = "https://www.pinterest.com/resource/UserSettingsResource/get/?source_url=%2Fsettings%2F&data=%7B%22options%22%3A%7B%7D%2C%22context%22%3A%7B%7D%7D";
+    let resp = client
+        .get(url)
+        .header("Accept", "application/json, text/javascript, */*; q=0.01")
+        .header("X-Requested-With", "XMLHttpRequest")
+        .header("X-Pinterest-AppState", "active")
+        .header("X-CSRFToken", csrf_token)
+        .header("Referer", "https://www.pinterest.com/")
+        .header("Cookie", cookie_header)
+        .send()
+        .await
+        .ok()?;
+
+    if !resp.status().is_success() {
+        return None;
+    }
+
+    let json = resp.json::<Value>().await.ok()?;
+    let data = json.pointer("/resource_response/data")?;
+    let username = data
+        .get("username")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())?
+        .to_string();
+    let full_name = data
+        .get("full_name")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| format!("@{}", username));
+    let avatar = data
+        .get("image_medium_url")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+
+    Some((username, full_name, avatar))
+}
+
 #[tauri::command]
 async fn open_pinterest_login_window(app: AppHandle) -> Result<(), String> {
     if let Some(existing) = app.get_webview_window("pinterest-login") {
@@ -641,6 +739,7 @@ async fn open_pinterest_login_window(app: AppHandle) -> Result<(), String> {
         .parse()
         .map_err(|e: url::ParseError| e.to_string())?;
 
+    let app_for_hook = app.clone();
     WebviewWindowBuilder::new(&app, "pinterest-login", WebviewUrl::External(url))
         .title("Sign in to Pinterest")
         .inner_size(980.0, 740.0)
@@ -650,9 +749,88 @@ async fn open_pinterest_login_window(app: AppHandle) -> Result<(), String> {
         .resizable(true)
         .focused(true)
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+        .on_page_load(move |window, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                let current_url = payload.url().as_str().to_string();
+                if current_url.contains("pinterest.com") && !current_url.contains("/login") {
+                    if let Ok(base_url) = "https://www.pinterest.com/".parse::<url::Url>() {
+                        if let Ok(cookies) = window.cookies_for_url(base_url) {
+                            let mut is_authed = false;
+                            let mut csrf = String::new();
+                            let mut cookie_parts = Vec::new();
+                            for c in cookies {
+                                let name = c.name().to_string();
+                                let value = c.value().to_string();
+                                if name == "_auth" && value == "1" {
+                                    is_authed = true;
+                                }
+                                if name == "csrftoken" {
+                                    csrf = value.clone();
+                                }
+                                cookie_parts.push(format!("{}={}", name, value));
+                            }
+
+                            if is_authed && !cookie_parts.is_empty() {
+                                let cookie_header = cookie_parts.join("; ");
+                                let app_handle = app_for_hook.clone();
+                                let win_clone = window.clone();
+                                tauri::async_runtime::spawn(async move {
+                                    let profile = fetch_pinterest_webview_profile(&cookie_header, &csrf).await;
+                                    let (username, account_name, avatar_url) = match profile {
+                                        Some((u, name, av)) => (u, name, av),
+                                        None => ("pinterest_user".to_string(), "Pinterest Account".to_string(), None),
+                                    };
+
+                                    let mut state = load_state();
+                                    state.auth = PinterestAuthState {
+                                        connected: true,
+                                        mode: "webview_session".to_string(),
+                                        username: Some(username),
+                                        account_name: Some(account_name),
+                                        avatar_url,
+                                        access_token: state.auth.access_token,
+                                        session_cookie: Some(cookie_header),
+                                        csrf_token: if csrf.is_empty() { None } else { Some(csrf) },
+                                        updated_at: Some(Utc::now().to_rfc3339()),
+                                    };
+                                    let _ = persist_state(&state);
+                                    emit_state(&app_handle, &state);
+                                    let _ = win_clone.close();
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        })
         .build()
         .map_err(|e| e.to_string())?;
 
+    Ok(())
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Err("Only http/https URLs are allowed".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", &url])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&url)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 
@@ -665,8 +843,10 @@ fn save_webview_login(app: AppHandle, username: String) -> Result<SharedState, S
         mode: "webview_session".to_string(),
         username: Some(clean.clone()),
         account_name: Some(format!("@{}", clean)),
-        avatar_url: None,
+        avatar_url: state.auth.avatar_url,
         access_token: state.auth.access_token,
+        session_cookie: state.auth.session_cookie,
+        csrf_token: state.auth.csrf_token,
         updated_at: Some(Utc::now().to_rfc3339()),
     };
     persist_state(&state)?;
@@ -724,6 +904,8 @@ async fn connect_pinterest_token(
         account_name: Some(account_name),
         avatar_url,
         access_token: Some(access_token),
+        session_cookie: state.auth.session_cookie,
+        csrf_token: state.auth.csrf_token,
         updated_at: Some(Utc::now().to_rfc3339()),
     };
     persist_state(&state)?;
@@ -970,6 +1152,7 @@ pub fn run() {
             update_reference_note,
             remove_reference,
             open_pinterest_login_window,
+            open_external_url,
             save_webview_login,
             connect_pinterest_token,
             fetch_pinterest_boards,
