@@ -9,8 +9,10 @@ import { AccountView } from "./components/AccountView";
 import { McpSetupView } from "./components/McpSetupView";
 import { PinDetailDrawer } from "./components/PinDetailDrawer";
 import {
+  checkGithubUpdate,
   connectPinterestToken,
   disconnectPinterest,
+  downloadAndInstallUpdate,
   fetchPinterestBoards,
   getSharedState,
   openPinterestLoginWindow,
@@ -28,6 +30,7 @@ import type {
   PinterestBoard,
   SharedState,
   UiCategory,
+  UpdateInfo,
 } from "./types";
 
 const INITIAL_STATE: SharedState = {
@@ -48,6 +51,39 @@ export function App() {
   const [lastSource, setLastSource] = useState<string | null>(null);
   const [boards, setBoards] = useState<PinterestBoard[]>([]);
   const [inspectedPin, setInspectedPin] = useState<PinItem | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+
+  const handleCheckUpdate = useCallback(async () => {
+    setCheckingUpdate(true);
+    try {
+      const info = await checkGithubUpdate();
+      if (info) setUpdateInfo(info);
+    } catch {
+      // Offline or GitHub rate limit
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }, []);
+
+  const handleInstallUpdate = useCallback(async () => {
+    if (!updateInfo) return;
+    if (updateInfo.installerUrl) {
+      setInstallingUpdate(true);
+      try {
+        await downloadAndInstallUpdate(updateInfo.installerUrl);
+      } finally {
+        setInstallingUpdate(false);
+      }
+    } else if (updateInfo.releaseUrl) {
+      window.open(updateInfo.releaseUrl, "_blank", "noopener,noreferrer");
+    }
+  }, [updateInfo]);
+
+  useEffect(() => {
+    void handleCheckUpdate();
+  }, [handleCheckUpdate]);
 
   const loadState = useCallback(async () => {
     try {
@@ -178,7 +214,15 @@ export function App() {
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#141415] text-[#ededed]">
-      <TitleBar bridgeOnline={bridgeOnline} activeTitle={sectionTitles[section]} />
+      <TitleBar
+        bridgeOnline={bridgeOnline}
+        activeTitle={sectionTitles[section]}
+        updateInfo={updateInfo}
+        checkingUpdate={checkingUpdate}
+        installingUpdate={installingUpdate}
+        onCheckUpdate={handleCheckUpdate}
+        onInstallUpdate={handleInstallUpdate}
+      />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <Sidebar

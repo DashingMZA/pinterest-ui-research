@@ -1,15 +1,29 @@
 // C:\Users\Admin\.gemini\antigravity\scratch\pinterest-ui-research\app\src\components\TitleBar.tsx
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Copy, Minus, Square, X } from "lucide-react";
+import { ArrowDownToLine, Copy, Minus, RefreshCw, Square, X } from "lucide-react";
 import { isTauriRuntime } from "../lib/bridge";
+import type { UpdateInfo } from "../types";
 
 interface TitleBarProps {
   bridgeOnline: boolean;
   activeTitle: string;
+  updateInfo: UpdateInfo | null;
+  checkingUpdate: boolean;
+  installingUpdate: boolean;
+  onCheckUpdate: () => Promise<void>;
+  onInstallUpdate: () => Promise<void>;
 }
 
-export function TitleBar({ bridgeOnline, activeTitle }: TitleBarProps) {
+export function TitleBar({
+  bridgeOnline,
+  activeTitle,
+  updateInfo,
+  checkingUpdate,
+  installingUpdate,
+  onCheckUpdate,
+  onInstallUpdate,
+}: TitleBarProps) {
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
@@ -80,8 +94,39 @@ export function TitleBar({ bridgeOnline, activeTitle }: TitleBarProps) {
         </span>
       </div>
 
-      {/* Right: telemetry pill + window controls */}
+      {/* Right: GitHub updater + telemetry pill + window controls */}
       <div className="flex items-center gap-1">
+        {updateInfo?.hasUpdate ? (
+          <button
+            type="button"
+            disabled={installingUpdate}
+            onClick={onInstallUpdate}
+            title={`Download and install v${updateInfo.latestVersion} from GitHub Releases`}
+            className="mr-1.5 flex h-7 items-center gap-1.5 rounded-[6px] bg-[#d92d3a] px-2.5 text-[11px] font-medium text-white btn-primary-highlight hover:bg-[#c42330] disabled:opacity-50"
+          >
+            <ArrowDownToLine className="h-3.5 w-3.5" strokeWidth={1.5} />
+            {installingUpdate ? "Downloading" : `Update v${updateInfo.latestVersion}`}
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={checkingUpdate}
+            onClick={onCheckUpdate}
+            title={
+              updateInfo
+                ? `Up to date (v${updateInfo.currentVersion}) — Click to check GitHub Releases`
+                : "Check GitHub Releases for updates"
+            }
+            className="mr-1 flex h-7 items-center gap-1.5 rounded-[6px] border hairline bg-[#141415] px-2 font-mono text-[11px] text-[#85858b] hover:bg-[#232325] hover:text-[#ededed] disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`h-3 w-3 ${checkingUpdate ? "animate-spin" : ""}`}
+              strokeWidth={1.5}
+            />
+            <span>v{updateInfo?.currentVersion ?? "1.0.3"}</span>
+          </button>
+        )}
+
         <div
           data-tauri-drag-region
           className="mr-2 hidden items-center gap-1.5 rounded-[6px] border hairline bg-[#141415] px-2 py-0.5 font-mono text-[11px] text-[#85858b] sm:flex"

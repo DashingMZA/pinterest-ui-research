@@ -8,6 +8,7 @@ import type {
   SelectedReference,
   SharedState,
   UiCategory,
+  UpdateInfo,
 } from "../types";
 
 export const BRIDGE_URL = "http://127.0.0.1:47821";
@@ -118,6 +119,19 @@ export async function simulateAiSearch(query: string): Promise<SharedState> {
     return invoke<SharedState>("simulate_ai_search", { query });
   }
   return emptyState;
+}
+
+export async function checkGithubUpdate(): Promise<UpdateInfo | null> {
+  if (isTauriRuntime()) {
+    return invoke<UpdateInfo>("check_github_update");
+  }
+  return null;
+}
+
+export async function downloadAndInstallUpdate(installerUrl: string): Promise<void> {
+  if (isTauriRuntime()) {
+    await invoke("download_and_install_update", { installerUrl });
+  }
 }
 
 export async function subscribeStateUpdates(

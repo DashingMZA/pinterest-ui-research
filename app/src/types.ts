@@ -82,3 +82,12 @@ export interface SearchResponse {
   source: string;
   query: string;
 }
+
+export interface UpdateInfo {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  installerUrl?: string | null;
+  releaseNotes: string;
+}

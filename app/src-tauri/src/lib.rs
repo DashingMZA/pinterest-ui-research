@@ -790,6 +790,129 @@ fn disconnect_pinterest(app: AppHandle) -> Result<SharedState, String> {
     Ok(state)
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateInfo {
+    pub current_version: String,
+    pub latest_version: String,
+    pub has_update: bool,
+    pub release_url: String,
+    pub installer_url: Option<String>,
+    pub release_notes: String,
+}
+
+fn parse_semver(tag: &str) -> (u32, u32, u32) {
+    let clean = tag.trim().trim_start_matches('v');
+    let mut parts = clean.split('.').map(|p| p.parse::<u32>().unwrap_or(0));
+    (
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+    )
+}
+
+#[tauri::command]
+async fn check_github_update() -> Result<UpdateInfo, String> {
+    let current_version = env!("CARGO_PKG_VERSION").to_string();
+    let client = reqwest::Client::builder()
+        .user_agent("PinScope-UI-Updater/1.0")
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let resp = client
+        .get("https://api.github.com/repos/RD7Void/pinterest-ui-research/releases/latest")
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(|e| format!("Failed to reach GitHub Releases: {}", e))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("GitHub API returned HTTP {}", resp.status()));
+    }
+
+    let json = resp
+        .json::<Value>()
+        .await
+        .map_err(|e| format!("Invalid GitHub response: {}", e))?;
+
+    let tag = json
+        .get("tag_name")
+        .and_then(|v| v.as_str())
+        .unwrap_or(&current_version)
+        .to_string();
+    let latest_version = tag.trim_start_matches('v').to_string();
+    let release_url = json
+        .get("html_url")
+        .and_then(|v| v.as_str())
+        .unwrap_or("https://github.com/RD7Void/pinterest-ui-research/releases")
+        .to_string();
+    let release_notes = json
+        .get("body")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+
+    let installer_url = json
+        .get("assets")
+        .and_then(|v| v.as_array())
+        .and_then(|assets| {
+            assets.iter().find_map(|asset| {
+                let name = asset.get("name").and_then(|n| n.as_str()).unwrap_or("");
+                if name.ends_with("-setup.exe") || name.ends_with(".exe") {
+                    asset
+                        .get("browser_download_url")
+                        .and_then(|u| u.as_str())
+                        .map(|s| s.to_string())
+                } else {
+                    None
+                }
+            })
+        });
+
+    let has_update = parse_semver(&latest_version) > parse_semver(&current_version);
+
+    Ok(UpdateInfo {
+        current_version,
+        latest_version,
+        has_update,
+        release_url,
+        installer_url,
+        release_notes,
+    })
+}
+
+#[tauri::command]
+async fn download_and_install_update(
+    app: AppHandle,
+    installer_url: String,
+) -> Result<String, String> {
+    let client = reqwest::Client::builder()
+        .user_agent("PinScope-UI-Updater/1.0")
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let resp = client
+        .get(&installer_url)
+        .send()
+        .await
+        .map_err(|e| format!("Download failed: {}", e))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("Installer download returned HTTP {}", resp.status()));
+    }
+
+    let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
+    let target = std::env::temp_dir().join("PinScope-UI-Update-Setup.exe");
+    fs::write(&target, &bytes).map_err(|e| e.to_string())?;
+
+    std::process::Command::new(&target)
+        .spawn()
+        .map_err(|e| format!("Failed to launch updater: {}", e))?;
+
+    app.exit(0);
+    Ok(target.to_string_lossy().to_string())
+}
+
 // --- Embedded Local Bridge Server (127.0.0.1:47821) ---
 
 async fn bridge_health() -> Json<Value> {
@@ -850,7 +973,9 @@ pub fn run() {
             save_webview_login,
             connect_pinterest_token,
             fetch_pinterest_boards,
-            disconnect_pinterest
+            disconnect_pinterest,
+            check_github_update,
+            download_and_install_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running Pinterest UI Research panel");
