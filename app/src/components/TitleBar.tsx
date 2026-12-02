@@ -128,14 +128,14 @@ export function TitleBar({
             type="button"
             disabled={checkingUpdate}
             onClick={onCheckUpdate}
-            title={`v${updateInfo?.currentVersion ?? "1.0.4"}`}
+            title={`v${updateInfo?.currentVersion ?? "1.0.5"}`}
             className="mr-1 flex h-7 items-center gap-1.5 rounded-[6px] border hairline bg-[#141415] px-2 font-mono text-[11px] text-[#85858b] hover:bg-[#232325] hover:text-[#ededed] disabled:opacity-50"
           >
             <RefreshCw
               className={`h-3 w-3 ${checkingUpdate ? "animate-spin" : ""}`}
               strokeWidth={1.5}
             />
-            <span>v{updateInfo?.currentVersion ?? "1.0.4"}</span>
+            <span>v{updateInfo?.currentVersion ?? "1.0.5"}</span>
           </button>
         )}
 

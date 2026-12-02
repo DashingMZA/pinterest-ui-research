@@ -740,6 +740,7 @@ async fn open_pinterest_login_window(app: AppHandle) -> Result<(), String> {
         .map_err(|e: url::ParseError| e.to_string())?;
 
     let app_for_hook = app.clone();
+    let captured = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     WebviewWindowBuilder::new(&app, "pinterest-login", WebviewUrl::External(url))
         .title("Sign in to Pinterest")
         .inner_size(980.0, 740.0)
@@ -752,54 +753,70 @@ async fn open_pinterest_login_window(app: AppHandle) -> Result<(), String> {
         .on_page_load(move |window, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
                 let current_url = payload.url().as_str().to_string();
-                if current_url.contains("pinterest.com") && !current_url.contains("/login") {
-                    if let Ok(base_url) = "https://www.pinterest.com/".parse::<url::Url>() {
-                        if let Ok(cookies) = window.cookies_for_url(base_url) {
-                            let mut is_authed = false;
-                            let mut csrf = String::new();
-                            let mut cookie_parts = Vec::new();
-                            for c in cookies {
-                                let name = c.name().to_string();
-                                let value = c.value().to_string();
-                                if name == "_auth" && value == "1" {
-                                    is_authed = true;
-                                }
-                                if name == "csrftoken" {
-                                    csrf = value.clone();
-                                }
-                                cookie_parts.push(format!("{}={}", name, value));
-                            }
+                if current_url.contains("pinterest.com")
+                    && !current_url.contains("/login")
+                    && !captured.load(std::sync::atomic::Ordering::SeqCst)
+                {
+                    let app_handle = app_for_hook.clone();
+                    let win_clone = window.clone();
+                    let captured_clone = captured.clone();
 
-                            if is_authed && !cookie_parts.is_empty() {
-                                let cookie_header = cookie_parts.join("; ");
-                                let app_handle = app_for_hook.clone();
-                                let win_clone = window.clone();
-                                tauri::async_runtime::spawn(async move {
-                                    let profile = fetch_pinterest_webview_profile(&cookie_header, &csrf).await;
-                                    let (username, account_name, avatar_url) = match profile {
-                                        Some((u, name, av)) => (u, name, av),
-                                        None => ("pinterest_user".to_string(), "Pinterest Account".to_string(), None),
-                                    };
-
-                                    let mut state = load_state();
-                                    state.auth = PinterestAuthState {
-                                        connected: true,
-                                        mode: "webview_session".to_string(),
-                                        username: Some(username),
-                                        account_name: Some(account_name),
-                                        avatar_url,
-                                        access_token: state.auth.access_token,
-                                        session_cookie: Some(cookie_header),
-                                        csrf_token: if csrf.is_empty() { None } else { Some(csrf) },
-                                        updated_at: Some(Utc::now().to_rfc3339()),
-                                    };
-                                    let _ = persist_state(&state);
-                                    emit_state(&app_handle, &state);
-                                    let _ = win_clone.close();
-                                });
-                            }
+                    // Run cookie reading strictly off the WebView2 UI thread to avoid deadlocks
+                    tauri::async_runtime::spawn(async move {
+                        tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+                        if captured_clone.load(std::sync::atomic::Ordering::SeqCst) {
+                            return;
                         }
-                    }
+                        let Ok(base_url) = "https://www.pinterest.com/".parse::<url::Url>() else {
+                            return;
+                        };
+                        let Ok(cookies) = win_clone.cookies_for_url(base_url) else {
+                            return;
+                        };
+
+                        let mut is_authed = false;
+                        let mut csrf = String::new();
+                        let mut cookie_parts = Vec::new();
+                        for c in cookies {
+                            let name = c.name().to_string();
+                            let value = c.value().to_string();
+                            if name == "_auth" && value == "1" {
+                                is_authed = true;
+                            }
+                            if name == "csrftoken" {
+                                csrf = value.clone();
+                            }
+                            cookie_parts.push(format!("{}={}", name, value));
+                        }
+
+                        if is_authed
+                            && !cookie_parts.is_empty()
+                            && !captured_clone.swap(true, std::sync::atomic::Ordering::SeqCst)
+                        {
+                            let cookie_header = cookie_parts.join("; ");
+                            let profile = fetch_pinterest_webview_profile(&cookie_header, &csrf).await;
+                            let (username, account_name, avatar_url) = match profile {
+                                Some((u, name, av)) => (u, name, av),
+                                None => ("pinterest_user".to_string(), "Pinterest Account".to_string(), None),
+                            };
+
+                            let mut state = load_state();
+                            state.auth = PinterestAuthState {
+                                connected: true,
+                                mode: "webview_session".to_string(),
+                                username: Some(username),
+                                account_name: Some(account_name),
+                                avatar_url,
+                                access_token: state.auth.access_token,
+                                session_cookie: Some(cookie_header),
+                                csrf_token: if csrf.is_empty() { None } else { Some(csrf) },
+                                updated_at: Some(Utc::now().to_rfc3339()),
+                            };
+                            let _ = persist_state(&state);
+                            emit_state(&app_handle, &state);
+                            let _ = win_clone.destroy();
+                        }
+                    });
                 }
             }
         })
