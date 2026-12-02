@@ -174,7 +174,15 @@ fn load_state() -> SharedState {
         return state;
     }
     match fs::read_to_string(&path) {
-        Ok(raw) => serde_json::from_str::<SharedState>(&raw).unwrap_or_default(),
+        Ok(raw) => {
+            let mut state = serde_json::from_str::<SharedState>(&raw).unwrap_or_default();
+            let mut seen_ids = std::collections::HashSet::new();
+            let mut seen_imgs = std::collections::HashSet::new();
+            state.selected_references.retain(|r| {
+                seen_ids.insert(r.pin.id.clone()) && seen_imgs.insert(r.pin.image_url.clone())
+            });
+            state
+        }
         Err(_) => SharedState::default(),
     }
 }
@@ -195,15 +203,25 @@ fn emit_state(app: &AppHandle, state: &SharedState) {
     let _ = app.emit("mcp-state-updated", state);
 }
 
+fn upgrade_pin_image(url: &str) -> String {
+    if url.contains("i.pinimg.com/236x/") {
+        url.replace("i.pinimg.com/236x/", "i.pinimg.com/736x/")
+    } else if url.contains("i.pinimg.com/474x/") {
+        url.replace("i.pinimg.com/474x/", "i.pinimg.com/736x/")
+    } else {
+        url.to_string()
+    }
+}
+
 fn pick_best_image(images: &Value) -> (String, Option<u32>, Option<u32>) {
-    let preferred = ["1200x", "originals", "600x", "564x", "400x300", "236x"];
+    let preferred = ["orig", "originals", "1200x", "736x", "600x", "564x", "474x", "400x300", "236x"];
     if let Some(map) = images.as_object() {
         for key in preferred {
             if let Some(entry) = map.get(key) {
                 if let Some(url) = entry.get("url").and_then(|v| v.as_str()) {
                     let w = entry.get("width").and_then(|v| v.as_u64()).map(|v| v as u32);
                     let h = entry.get("height").and_then(|v| v.as_u64()).map(|v| v as u32);
-                    return (url.to_string(), w, h);
+                    return (upgrade_pin_image(url), w, h);
                 }
             }
         }
@@ -211,7 +229,7 @@ fn pick_best_image(images: &Value) -> (String, Option<u32>, Option<u32>) {
             if let Some(url) = entry.get("url").and_then(|v| v.as_str()) {
                 let w = entry.get("width").and_then(|v| v.as_u64()).map(|v| v as u32);
                 let h = entry.get("height").and_then(|v| v.as_u64()).map(|v| v as u32);
-                return (url.to_string(), w, h);
+                return (upgrade_pin_image(url), w, h);
             }
         }
     }
@@ -444,21 +462,29 @@ async fn run_pinterest_search(
         .unwrap_or_default();
 
     let mut pins = Vec::new();
+    let mut seen_ids = std::collections::HashSet::new();
+    let mut seen_imgs = std::collections::HashSet::new();
     for row in results {
         let id = row
             .get("id")
             .and_then(|v| v.as_str())
             .unwrap_or_default()
             .to_string();
-        if id.is_empty() {
+        if id.is_empty() || !seen_ids.insert(id.clone()) {
             continue;
         }
         let images = row.get("images").unwrap_or(&Value::Null);
         let (image_url, width, height) = pick_best_image(images);
-        if image_url.is_empty() {
+        if image_url.is_empty() || !seen_imgs.insert(image_url.clone()) {
             continue;
         }
-        let title = row
+        let author = row
+            .pointer("/pinner/full_name")
+            .and_then(|v| v.as_str())
+            .or_else(|| row.pointer("/pinner/username").and_then(|v| v.as_str()))
+            .unwrap_or("Pinterest creator")
+            .to_string();
+        let raw_title = row
             .get("grid_title")
             .and_then(|v| v.as_str())
             .filter(|s| !s.trim().is_empty())
@@ -467,24 +493,20 @@ async fn run_pinterest_search(
                     .and_then(|v| v.as_str())
                     .filter(|s| !s.trim().is_empty())
             })
-            .or_else(|| row.get("description").and_then(|v| v.as_str()))
-            .unwrap_or("UI reference")
-            .trim()
-            .chars()
-            .take(72)
-            .collect::<String>();
+            .or_else(|| {
+                row.get("description")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty())
+            })
+            .map(|s| s.trim().chars().take(72).collect::<String>())
+            .unwrap_or_else(|| format!("UI reference — {}", author));
+        let title = raw_title;
 
         let description = row
             .get("description")
             .and_then(|v| v.as_str())
             .unwrap_or_default()
             .trim()
-            .to_string();
-        let author = row
-            .pointer("/pinner/full_name")
-            .and_then(|v| v.as_str())
-            .or_else(|| row.pointer("/pinner/username").and_then(|v| v.as_str()))
-            .unwrap_or("Pinterest creator")
             .to_string();
         let board_name = row
             .pointer("/board/name")
@@ -608,15 +630,21 @@ fn toggle_select_reference(
 ) -> Result<SharedState, String> {
     let mut state = load_state();
     let mut updated_pin = pin.clone();
+    updated_pin.image_url = upgrade_pin_image(&updated_pin.image_url);
+    if updated_pin.title.trim().is_empty() {
+        updated_pin.title = format!("UI reference — {}", updated_pin.author);
+    }
     if !tags.is_empty() {
         updated_pin.tags = tags;
     }
     state
         .cached_pins
         .insert(updated_pin.id.clone(), updated_pin.clone());
+
+    // Deduplicate strictly by BOTH pin.id and pin.image_url so duplicates can never accumulate
     state
         .selected_references
-        .retain(|r| r.pin.id != updated_pin.id);
+        .retain(|r| r.pin.id != updated_pin.id && r.pin.image_url != updated_pin.image_url);
 
     state.selected_references.insert(
         0,
@@ -627,6 +655,11 @@ fn toggle_select_reference(
             note,
         },
     );
+
+    // Replace any prior select_reference event for this same pin instead of stacking duplicates
+    state
+        .events
+        .retain(|e| !(e.action == "select_reference" && e.pin_id.as_deref() == Some(&updated_pin.id)));
 
     state.events.insert(
         0,

@@ -241,7 +241,7 @@ export function App() {
   };
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#141415] text-[#ededed]">
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#0e0e10] text-[#f4f4f5]">
       <TitleBar
         lang={lang}
         onToggleLang={toggleLang}
@@ -262,6 +262,7 @@ export function App() {
           auth={state.auth}
           liveCount={state.events.filter((e) => e.actor === "ai").length}
           selectedCount={state.selectedReferences.length}
+          bridgeOnline={bridgeOnline}
         />
 
         <main className="flex-1 overflow-y-auto">

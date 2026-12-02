@@ -73,7 +73,7 @@ export function TitleBar({
     <header
       data-tauri-drag-region
       onDoubleClick={handleToggleMaximize}
-      className="flex h-10 w-full shrink-0 items-center justify-between border-b hairline bg-[#0f0f10] pl-4 pr-1 select-none"
+      className="flex h-10 w-full shrink-0 items-center justify-between border-b hairline bg-[#0a0a0b] pl-4 pr-1 select-none"
     >
       {/* Left: brand + active view breadcrumb */}
       <div
@@ -128,14 +128,14 @@ export function TitleBar({
             type="button"
             disabled={checkingUpdate}
             onClick={onCheckUpdate}
-            title={`v${updateInfo?.currentVersion ?? "1.0.5"}`}
-            className="mr-1 flex h-7 items-center gap-1.5 rounded-[6px] border hairline bg-[#141415] px-2 font-mono text-[11px] text-[#85858b] hover:bg-[#232325] hover:text-[#ededed] disabled:opacity-50"
+            title={`v${updateInfo?.currentVersion ?? "1.0.6"}`}
+            className="mr-1 flex h-7 items-center gap-1.5 rounded-[6px] border hairline bg-[#141416] px-2 font-mono text-[11px] text-[#85858b] hover:bg-[#1c1c1f] hover:text-[#f4f4f5] disabled:opacity-50"
           >
             <RefreshCw
               className={`h-3 w-3 ${checkingUpdate ? "animate-spin" : ""}`}
               strokeWidth={1.5}
             />
-            <span>v{updateInfo?.currentVersion ?? "1.0.5"}</span>
+            <span>v{updateInfo?.currentVersion ?? "1.0.6"}</span>
           </button>
         )}
 
