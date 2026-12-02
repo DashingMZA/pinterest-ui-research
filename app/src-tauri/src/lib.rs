@@ -1,0 +1,851 @@
+// C:\Users\Admin\.gemini\antigravity\scratch\pinterest-ui-research\app\src-tauri\src\lib.rs
+use axum::{
+    extract::State as AxumState,
+    routing::{get, post},
+    Json, Router,
+};
+use chrono::Utc;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::HashMap;
+use std::fs;
+use std::path::PathBuf;
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use tower_http::cors::{Any, CorsLayer};
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PinItem {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    pub image_url: String,
+    pub source_url: String,
+    #[serde(default)]
+    pub author: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub board_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dominant_color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub saved_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SelectedReference {
+    #[serde(flatten)]
+    pub pin: PinItem,
+    pub selected_by: String,
+    pub selected_at: String,
+    #[serde(default)]
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResearchEvent {
+    pub id: String,
+    pub timestamp: String,
+    pub actor: String,
+    pub action: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub query: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result_count: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pin_id: Option<String>,
+    pub summary: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub results_preview: Option<Vec<PinItem>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PinterestAuthState {
+    pub connected: bool,
+    pub mode: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub access_token: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
+}
+
+impl Default for PinterestAuthState {
+    fn default() -> Self {
+        Self {
+            connected: false,
+            mode: "none".to_string(),
+            username: None,
+            account_name: None,
+            avatar_url: None,
+            access_token: None,
+            updated_at: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedState {
+    #[serde(default = "default_version")]
+    pub version: u32,
+    #[serde(default)]
+    pub auth: PinterestAuthState,
+    #[serde(default)]
+    pub events: Vec<ResearchEvent>,
+    #[serde(default)]
+    pub selected_references: Vec<SelectedReference>,
+    #[serde(default)]
+    pub cached_pins: HashMap<String, PinItem>,
+}
+
+fn default_version() -> u32 {
+    1
+}
+
+impl Default for SharedState {
+    fn default() -> Self {
+        Self {
+            version: 1,
+            auth: PinterestAuthState::default(),
+            events: Vec::new(),
+            selected_references: Vec::new(),
+            cached_pins: HashMap::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchResponse {
+    pub pins: Vec<PinItem>,
+    pub source: String,
+    pub query: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PinterestBoard {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub pin_count: u64,
+    pub privacy: String,
+}
+
+fn state_file_path() -> PathBuf {
+    let base = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
+    base.join(".pinterest-ui-research").join("state.json")
+}
+
+fn load_state() -> SharedState {
+    let path = state_file_path();
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    if !path.exists() {
+        let state = SharedState::default();
+        let _ = persist_state(&state);
+        return state;
+    }
+    match fs::read_to_string(&path) {
+        Ok(raw) => serde_json::from_str::<SharedState>(&raw).unwrap_or_default(),
+        Err(_) => SharedState::default(),
+    }
+}
+
+fn persist_state(state: &SharedState) -> Result<(), String> {
+    let path = state_file_path();
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    let json = serde_json::to_string_pretty(state).map_err(|e| e.to_string())?;
+    fs::write(&tmp, json).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn emit_state(app: &AppHandle, state: &SharedState) {
+    let _ = app.emit("mcp-state-updated", state);
+}
+
+fn pick_best_image(images: &Value) -> (String, Option<u32>, Option<u32>) {
+    let preferred = ["1200x", "originals", "600x", "564x", "400x300", "236x"];
+    if let Some(map) = images.as_object() {
+        for key in preferred {
+            if let Some(entry) = map.get(key) {
+                if let Some(url) = entry.get("url").and_then(|v| v.as_str()) {
+                    let w = entry.get("width").and_then(|v| v.as_u64()).map(|v| v as u32);
+                    let h = entry.get("height").and_then(|v| v.as_u64()).map(|v| v as u32);
+                    return (url.to_string(), w, h);
+                }
+            }
+        }
+        for entry in map.values() {
+            if let Some(url) = entry.get("url").and_then(|v| v.as_str()) {
+                let w = entry.get("width").and_then(|v| v.as_u64()).map(|v| v as u32);
+                let h = entry.get("height").and_then(|v| v.as_u64()).map(|v| v as u32);
+                return (url.to_string(), w, h);
+            }
+        }
+    }
+    (String::new(), None, None)
+}
+
+fn extract_tags(query: &str, title: &str) -> Vec<String> {
+    let combined = format!("{} {}", query, title).to_lowercase();
+    let known = [
+        "dashboard",
+        "mobile",
+        "dark ui",
+        "light ui",
+        "design system",
+        "typography",
+        "saas",
+        "fintech",
+        "landing",
+        "sidebar",
+        "analytics",
+        "minimal",
+    ];
+    let mut tags: Vec<String> = known
+        .iter()
+        .filter(|t| combined.contains(**t))
+        .map(|t| t.to_string())
+        .take(4)
+        .collect();
+    if tags.is_empty() {
+        tags = query
+            .split_whitespace()
+            .filter(|w| w.len() > 2)
+            .take(3)
+            .map(|w| w.to_lowercase())
+            .collect();
+    }
+    tags
+}
+
+async fn run_pinterest_search(
+    query: &str,
+    category: &str,
+    limit: usize,
+    access_token: Option<&str>,
+) -> Result<(Vec<PinItem>, String), String> {
+    let full_query = if !category.is_empty() && category != "all" {
+        format!("{} {} ui design", query, category)
+    } else if query.to_lowercase().contains("ui") || query.to_lowercase().contains("interface") {
+        query.to_string()
+    } else {
+        format!("{} ui design", query)
+    };
+
+    let client = reqwest::Client::builder()
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    if let Some(token) = access_token {
+        if !token.is_empty() {
+            let api_url = format!(
+                "https://api.pinterest.com/v5/search/pins?query={}&page_size={}",
+                urlencoding::encode(&full_query),
+                limit.min(50)
+            );
+            if let Ok(resp) = client
+                .get(&api_url)
+                .header("Authorization", format!("Bearer {}", token))
+                .header("Accept", "application/json")
+                .send()
+                .await
+            {
+                if resp.status().is_success() {
+                    if let Ok(json) = resp.json::<Value>().await {
+                        if let Some(items) = json.get("items").and_then(|v| v.as_array()) {
+                            let mut pins = Vec::new();
+                            for item in items {
+                                let id = item
+                                    .get("id")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or_default()
+                                    .to_string();
+                                if id.is_empty() {
+                                    continue;
+                                }
+                                let images = item
+                                    .get("media")
+                                    .and_then(|m| m.get("images"))
+                                    .unwrap_or(&Value::Null);
+                                let (image_url, width, height) = pick_best_image(images);
+                                if image_url.is_empty() {
+                                    continue;
+                                }
+                                let title = item
+                                    .get("title")
+                                    .and_then(|v| v.as_str())
+                                    .filter(|s| !s.trim().is_empty())
+                                    .or_else(|| item.get("description").and_then(|v| v.as_str()))
+                                    .unwrap_or("UI reference")
+                                    .chars()
+                                    .take(72)
+                                    .collect::<String>();
+                                let description = item
+                                    .get("description")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or_default()
+                                    .to_string();
+                                let source_url = item
+                                    .get("link")
+                                    .and_then(|v| v.as_str())
+                                    .filter(|s| !s.is_empty())
+                                    .map(|s| s.to_string())
+                                    .unwrap_or_else(|| format!("https://www.pinterest.com/pin/{}/", id));
+                                let dominant_color = item
+                                    .get("dominant_color")
+                                    .and_then(|v| v.as_str())
+                                    .map(|s| s.to_string());
+
+                                pins.push(PinItem {
+                                    id,
+                                    tags: extract_tags(query, &title),
+                                    title,
+                                    description,
+                                    image_url,
+                                    source_url,
+                                    author: "Pinterest".to_string(),
+                                    board_name: None,
+                                    dominant_color,
+                                    width,
+                                    height,
+                                    category: Some(category.to_string()),
+                                    saved_at: None,
+                                });
+                            }
+                            if !pins.is_empty() {
+                                return Ok((pins, "Pinterest API v5".to_string()));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Public Pinterest search resource
+    let data_json = serde_json::json!({
+        "options": {
+            "query": full_query,
+            "scope": "pins",
+            "page_size": limit.min(25)
+        },
+        "context": {}
+    })
+    .to_string();
+
+    let source_path = format!("/search/pins/?q={}", urlencoding::encode(&full_query));
+    let url = format!(
+        "https://www.pinterest.com/resource/BaseSearchResource/get/?source_url={}&data={}",
+        urlencoding::encode(&source_path),
+        urlencoding::encode(&data_json)
+    );
+
+    let resp = client
+        .get(&url)
+        .header("Accept", "application/json, text/javascript, */*; q=0.01")
+        .header("X-Requested-With", "XMLHttpRequest")
+        .header("X-Pinterest-AppState", "active")
+        .send()
+        .await
+        .map_err(|e| format!("Network error querying Pinterest: {}", e))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("Pinterest returned HTTP {}", resp.status()));
+    }
+
+    let json = resp
+        .json::<Value>()
+        .await
+        .map_err(|e| format!("Invalid JSON from Pinterest: {}", e))?;
+
+    let results = json
+        .pointer("/resource_response/data/results")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+
+    let mut pins = Vec::new();
+    for row in results {
+        let id = row
+            .get("id")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_string();
+        if id.is_empty() {
+            continue;
+        }
+        let images = row.get("images").unwrap_or(&Value::Null);
+        let (image_url, width, height) = pick_best_image(images);
+        if image_url.is_empty() {
+            continue;
+        }
+        let title = row
+            .get("grid_title")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| {
+                row.get("title")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty())
+            })
+            .or_else(|| row.get("description").and_then(|v| v.as_str()))
+            .unwrap_or("UI reference")
+            .trim()
+            .chars()
+            .take(72)
+            .collect::<String>();
+
+        let description = row
+            .get("description")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        let author = row
+            .pointer("/pinner/full_name")
+            .and_then(|v| v.as_str())
+            .or_else(|| row.pointer("/pinner/username").and_then(|v| v.as_str()))
+            .unwrap_or("Pinterest creator")
+            .to_string();
+        let board_name = row
+            .pointer("/board/name")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+        let dominant_color = row
+            .get("dominant_color")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+        let source_url = row
+            .get("link")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| format!("https://www.pinterest.com/pin/{}/", id));
+
+        pins.push(PinItem {
+            id,
+            tags: extract_tags(query, &title),
+            title,
+            description,
+            image_url,
+            source_url,
+            author,
+            board_name,
+            dominant_color,
+            width,
+            height,
+            category: Some(category.to_string()),
+            saved_at: None,
+        });
+
+        if pins.len() >= limit {
+            break;
+        }
+    }
+
+    Ok((pins, "Pinterest public".to_string()))
+}
+
+// --- Tauri Commands ---
+
+#[tauri::command]
+fn get_state() -> SharedState {
+    load_state()
+}
+
+#[tauri::command]
+async fn search_pinterest(
+    app: AppHandle,
+    query: String,
+    category: String,
+    limit: Option<usize>,
+) -> Result<SearchResponse, String> {
+    let mut state = load_state();
+    let token = state.auth.access_token.clone();
+    let (pins, source) =
+        run_pinterest_search(&query, &category, limit.unwrap_or(18), token.as_deref()).await?;
+
+    for pin in &pins {
+        state.cached_pins.insert(pin.id.clone(), pin.clone());
+    }
+    let event = ResearchEvent {
+        id: Uuid::new_v4().to_string(),
+        timestamp: Utc::now().to_rfc3339(),
+        actor: "user".to_string(),
+        action: "search".to_string(),
+        query: Some(query.clone()),
+        category: Some(category),
+        result_count: Some(pins.len()),
+        pin_id: None,
+        summary: format!("Searched \"{}\" ({} pins via {})", query, pins.len(), source),
+        results_preview: Some(pins.iter().take(6).cloned().collect()),
+    };
+    state.events.insert(0, event);
+    state.events.truncate(120);
+    persist_state(&state)?;
+    emit_state(&app, &state);
+
+    Ok(SearchResponse {
+        pins,
+        source,
+        query,
+    })
+}
+
+#[tauri::command]
+async fn simulate_ai_search(app: AppHandle, query: String) -> Result<SharedState, String> {
+    let mut state = load_state();
+    let token = state.auth.access_token.clone();
+    let (pins, source) = run_pinterest_search(&query, "all", 10, token.as_deref()).await?;
+
+    for pin in &pins {
+        state.cached_pins.insert(pin.id.clone(), pin.clone());
+    }
+    let event = ResearchEvent {
+        id: Uuid::new_v4().to_string(),
+        timestamp: Utc::now().to_rfc3339(),
+        actor: "ai".to_string(),
+        action: "search".to_string(),
+        query: Some(query.clone()),
+        category: Some("all".to_string()),
+        result_count: Some(pins.len()),
+        pin_id: None,
+        summary: format!("Searched \"{}\" ({} pins via {})", query, pins.len(), source),
+        results_preview: Some(pins.iter().take(6).cloned().collect()),
+    };
+    state.events.insert(0, event);
+    state.events.truncate(120);
+    persist_state(&state)?;
+    emit_state(&app, &state);
+    Ok(state)
+}
+
+#[tauri::command]
+fn toggle_select_reference(
+    app: AppHandle,
+    pin: PinItem,
+    note: String,
+    tags: Vec<String>,
+) -> Result<SharedState, String> {
+    let mut state = load_state();
+    let mut updated_pin = pin.clone();
+    if !tags.is_empty() {
+        updated_pin.tags = tags;
+    }
+    state
+        .cached_pins
+        .insert(updated_pin.id.clone(), updated_pin.clone());
+    state
+        .selected_references
+        .retain(|r| r.pin.id != updated_pin.id);
+
+    state.selected_references.insert(
+        0,
+        SelectedReference {
+            pin: updated_pin.clone(),
+            selected_by: "user".to_string(),
+            selected_at: Utc::now().to_rfc3339(),
+            note,
+        },
+    );
+
+    state.events.insert(
+        0,
+        ResearchEvent {
+            id: Uuid::new_v4().to_string(),
+            timestamp: Utc::now().to_rfc3339(),
+            actor: "user".to_string(),
+            action: "select_reference".to_string(),
+            query: None,
+            category: None,
+            result_count: None,
+            pin_id: Some(updated_pin.id.clone()),
+            summary: format!("Selected reference \"{}\"", updated_pin.title),
+            results_preview: Some(vec![updated_pin]),
+        },
+    );
+    state.events.truncate(120);
+    persist_state(&state)?;
+    emit_state(&app, &state);
+    Ok(state)
+}
+
+#[tauri::command]
+fn update_reference_note(
+    app: AppHandle,
+    pin_id: String,
+    note: String,
+    tags: Vec<String>,
+) -> Result<SharedState, String> {
+    let mut state = load_state();
+    if let Some(existing) = state
+        .selected_references
+        .iter_mut()
+        .find(|r| r.pin.id == pin_id)
+    {
+        existing.note = note;
+        existing.pin.tags = tags;
+    }
+    persist_state(&state)?;
+    emit_state(&app, &state);
+    Ok(state)
+}
+
+#[tauri::command]
+fn remove_reference(app: AppHandle, pin_id: String) -> Result<SharedState, String> {
+    let mut state = load_state();
+    state.selected_references.retain(|r| r.pin.id != pin_id);
+    persist_state(&state)?;
+    emit_state(&app, &state);
+    Ok(state)
+}
+
+#[tauri::command]
+fn open_pinterest_login_window(app: AppHandle) -> Result<(), String> {
+    if let Some(existing) = app.get_webview_window("pinterest-login") {
+        let _ = existing.show();
+        let _ = existing.set_focus();
+        return Ok(());
+    }
+
+    let url = "https://www.pinterest.com/login/"
+        .parse()
+        .map_err(|e: url::ParseError| e.to_string())?;
+
+    WebviewWindowBuilder::new(&app, "pinterest-login", WebviewUrl::External(url))
+        .title("Sign in to Pinterest")
+        .inner_size(980.0, 740.0)
+        .center()
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    Ok(())
+}
+
+#[tauri::command]
+fn save_webview_login(app: AppHandle, username: String) -> Result<SharedState, String> {
+    let mut state = load_state();
+    let clean = username.trim().trim_start_matches('@').to_string();
+    state.auth = PinterestAuthState {
+        connected: true,
+        mode: "webview_session".to_string(),
+        username: Some(clean.clone()),
+        account_name: Some(format!("@{}", clean)),
+        avatar_url: None,
+        access_token: state.auth.access_token,
+        updated_at: Some(Utc::now().to_rfc3339()),
+    };
+    persist_state(&state)?;
+    emit_state(&app, &state);
+    Ok(state)
+}
+
+#[tauri::command]
+async fn connect_pinterest_token(
+    app: AppHandle,
+    access_token: String,
+) -> Result<SharedState, String> {
+    let client = reqwest::Client::new();
+    let resp = client
+        .get("https://api.pinterest.com/v5/user_account")
+        .header("Authorization", format!("Bearer {}", access_token))
+        .header("Accept", "application/json")
+        .send()
+        .await
+        .map_err(|e| format!("Failed to reach Pinterest API v5: {}", e))?;
+
+    if !resp.status().is_success() {
+        return Err(format!(
+            "Pinterest API v5 rejected the token (HTTP {}). Check token scopes (user_accounts:read, pins:read, boards:read).",
+            resp.status()
+        ));
+    }
+
+    let profile = resp
+        .json::<Value>()
+        .await
+        .map_err(|e| format!("Failed to parse Pinterest profile: {}", e))?;
+
+    let username = profile
+        .get("username")
+        .and_then(|v| v.as_str())
+        .unwrap_or("pinterest_user")
+        .to_string();
+    let account_name = profile
+        .get("business_name")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| format!("@{}", username));
+    let avatar_url = profile
+        .get("profile_image")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+
+    let mut state = load_state();
+    state.auth = PinterestAuthState {
+        connected: true,
+        mode: "oauth_token".to_string(),
+        username: Some(username),
+        account_name: Some(account_name),
+        avatar_url,
+        access_token: Some(access_token),
+        updated_at: Some(Utc::now().to_rfc3339()),
+    };
+    persist_state(&state)?;
+    emit_state(&app, &state);
+    Ok(state)
+}
+
+#[tauri::command]
+async fn fetch_pinterest_boards() -> Result<Vec<PinterestBoard>, String> {
+    let state = load_state();
+    let token = match state.auth.access_token {
+        Some(t) if !t.is_empty() => t,
+        _ => return Ok(Vec::new()),
+    };
+
+    let client = reqwest::Client::new();
+    let resp = client
+        .get("https://api.pinterest.com/v5/boards?page_size=25")
+        .header("Authorization", format!("Bearer {}", token))
+        .header("Accept", "application/json")
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    if !resp.status().is_success() {
+        return Err(format!("Pinterest boards request failed ({})", resp.status()));
+    }
+
+    let json = resp.json::<Value>().await.map_err(|e| e.to_string())?;
+    let items = json
+        .get("items")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+
+    let boards = items
+        .into_iter()
+        .map(|b| PinterestBoard {
+            id: b.get("id").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+            name: b.get("name").and_then(|v| v.as_str()).unwrap_or("Board").to_string(),
+            description: b
+                .get("description")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string(),
+            pin_count: b.get("pin_count").and_then(|v| v.as_u64()).unwrap_or(0),
+            privacy: b
+                .get("privacy")
+                .and_then(|v| v.as_str())
+                .unwrap_or("PUBLIC")
+                .to_string(),
+        })
+        .collect();
+
+    Ok(boards)
+}
+
+#[tauri::command]
+fn disconnect_pinterest(app: AppHandle) -> Result<SharedState, String> {
+    let mut state = load_state();
+    state.auth = PinterestAuthState::default();
+    persist_state(&state)?;
+    emit_state(&app, &state);
+    Ok(state)
+}
+
+// --- Embedded Local Bridge Server (127.0.0.1:47821) ---
+
+async fn bridge_health() -> Json<Value> {
+    Json(serde_json::json!({ "ok": true, "service": "pinterest-ui-research-panel" }))
+}
+
+async fn bridge_get_state() -> Json<SharedState> {
+    Json(load_state())
+}
+
+async fn bridge_post_event(
+    AxumState(app): AxumState<AppHandle>,
+    Json(_payload): Json<Value>,
+) -> Json<Value> {
+    let state = load_state();
+    emit_state(&app, &state);
+    Json(serde_json::json!({ "ok": true }))
+}
+
+async fn start_bridge_server(app: AppHandle) {
+    let cors = CorsLayer::new()
+        .allow_origin(Any)
+        .allow_methods(Any)
+        .allow_headers(Any);
+
+    let router = Router::new()
+        .route("/api/health", get(bridge_health))
+        .route("/api/state", get(bridge_get_state))
+        .route("/api/events", post(bridge_post_event))
+        .route("/api/references", post(bridge_post_event))
+        .route("/api/references/remove", post(bridge_post_event))
+        .with_state(app)
+        .layer(cors);
+
+    if let Ok(listener) = tokio::net::TcpListener::bind("127.0.0.1:47821").await {
+        let _ = axum::serve(listener, router).await;
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .setup(|app| {
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                start_bridge_server(handle).await;
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_state,
+            search_pinterest,
+            simulate_ai_search,
+            toggle_select_reference,
+            update_reference_note,
+            remove_reference,
+            open_pinterest_login_window,
+            save_webview_login,
+            connect_pinterest_token,
+            fetch_pinterest_boards,
+            disconnect_pinterest
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Pinterest UI Research panel");
+}

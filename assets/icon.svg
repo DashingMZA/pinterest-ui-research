@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <!-- Outer graphite squircle -->
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="#141415"/>
+  <rect x="25.5" y="25.5" width="461" height="461" rx="106.5" stroke="#EDEDED" stroke-opacity="0.12" stroke-width="3"/>
+
+  <!-- Inner subtle darkroom contact frame -->
+  <rect x="64" y="64" width="384" height="384" rx="76" fill="#19191B" stroke="#EDEDED" stroke-opacity="0.06" stroke-width="2"/>
+
+  <!-- Geometric UI Grid + Pin Mark -->
+  <!-- Top-left crimson hero tile (pin head accent) -->
+  <rect x="118" y="118" width="128" height="164" rx="28" fill="#D92D3A"/>
+  <circle cx="182" cy="184" r="24" fill="#EDEDED"/>
+  <rect x="172" y="202" width="20" height="48" rx="10" fill="#EDEDED"/>
+
+  <!-- Top-right neutral UI card -->
+  <rect x="266" y="118" width="128" height="104" rx="26" fill="#232325" stroke="#EDEDED" stroke-opacity="0.12" stroke-width="2"/>
+  <rect x="292" y="148" width="76" height="12" rx="6" fill="#EDEDED" fill-opacity="0.85"/>
+  <rect x="292" y="174" width="50" height="10" rx="5" fill="#85858B"/>
+
+  <!-- Bottom-right tall UI reference card -->
+  <rect x="266" y="242" width="128" height="152" rx="26" fill="#232325" stroke="#EDEDED" stroke-opacity="0.12" stroke-width="2"/>
+  <rect x="292" y="272" width="76" height="54" rx="12" fill="#141415"/>
+  <circle cx="330" cy="299" r="10" fill="#4CC38A"/>
+  <rect x="292" y="344" width="60" height="10" rx="5" fill="#A1A1A6"/>
+
+  <!-- Bottom-left compact status card -->
+  <rect x="118" y="302" width="128" height="92" rx="26" fill="#232325" stroke="#EDEDED" stroke-opacity="0.12" stroke-width="2"/>
+  <circle cx="152" cy="348" r="10" fill="#D92D3A"/>
+  <rect x="176" y="342" width="46" height="12" rx="6" fill="#EDEDED" fill-opacity="0.85"/>
+</svg>

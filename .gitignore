@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+mcp-server/dist/
+app/dist/
+app/src-tauri/target/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.local

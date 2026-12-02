@@ -1,0 +1,261 @@
+// C:\Users\Admin\.gemini\antigravity\scratch\pinterest-ui-research\app\src\components\ExploreView.tsx
+import { useEffect, useRef, useState } from "react";
+import {
+  Bookmark,
+  Check,
+  ExternalLink,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react";
+import type { PinItem, UiCategory } from "../types";
+
+interface ExploreViewProps {
+  pins: PinItem[];
+  loading: boolean;
+  error: string | null;
+  lastSource: string | null;
+  selectedIds: Set<string>;
+  onSearch: (query: string, category: UiCategory) => Promise<void>;
+  onToggleSelect: (pin: PinItem) => Promise<void>;
+  onInspectPin: (pin: PinItem) => void;
+}
+
+const CATEGORIES: Array<{ id: UiCategory; label: string }> = [
+  { id: "all", label: "All UI" },
+  { id: "dashboard", label: "Dashboards" },
+  { id: "mobile", label: "Mobile" },
+  { id: "design system", label: "Design systems" },
+  { id: "landing", label: "Landing pages" },
+  { id: "typography", label: "Typography" },
+  { id: "dark ui", label: "Dark UI" },
+];
+
+const QUICK_PROMPTS = [
+  "linear dark sidebar dashboard",
+  "fintech mobile app cards",
+  "minimal editorial web typography",
+  "saas pricing table light mode",
+  "data visualization analytics ui",
+];
+
+export function ExploreView({
+  pins,
+  loading,
+  error,
+  lastSource,
+  selectedIds,
+  onSearch,
+  onToggleSelect,
+  onInspectPin,
+}: ExploreViewProps) {
+  const [query, setQuery] = useState("minimal dark dashboard ui");
+  const [category, setCategory] = useState<UiCategory>("all");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        inputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, []);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!query.trim()) return;
+    await onSearch(query.trim(), category);
+  };
+
+  return (
+    <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-6 px-8 py-6">
+      {/* Header + Search */}
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-[28px] font-medium leading-[1.15] tracking-tight text-[#ededed]">
+              Explore Pinterest UI
+            </h1>
+            <p className="mt-1 text-[14px] text-[#a1a1a6]">
+              Search Pinterest directly and bookmark UI references for your AI agents
+            </p>
+          </div>
+          {lastSource && (
+            <span className="font-mono text-[12px] text-[#85858b]">
+              Source: {lastSource}
+            </span>
+          )}
+        </div>
+
+        <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[280px] flex-1">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#85858b]"
+              strokeWidth={1.5}
+            />
+            <input
+              ref={inputRef}
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search UI references on Pinterest"
+              className="h-10 w-full rounded-[8px] border hairline bg-[#19191b] pr-14 pl-10 text-[14px] text-[#ededed] placeholder:text-[#85858b] focus:border-[#ededed]/30 focus:outline-none"
+            />
+            <kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded-[4px] border hairline bg-[#232325] px-1.5 py-0.5 font-mono text-[11px] text-[#85858b]">
+              Ctrl K
+            </kbd>
+          </div>
+          <button
+            type="submit"
+            disabled={loading}
+            className="flex h-10 items-center gap-2 rounded-[8px] bg-[#d92d3a] px-5 text-[14px] font-medium text-white transition-colors duration-150 hover:bg-[#c42330] disabled:opacity-50"
+          >
+            {loading ? "Searching" : "Search"}
+          </button>
+        </form>
+
+        {/* Categories */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {CATEGORIES.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => {
+                  setCategory(cat.id);
+                  if (query.trim()) {
+                    void onSearch(query.trim(), cat.id);
+                  }
+                }}
+                className={`h-8 rounded-[6px] px-3 text-[13px] transition-colors duration-150 ${
+                  category === cat.id
+                    ? "bg-[#232325] text-[#ededed] active-row-highlight"
+                    : "text-[#a1a1a6] hover:bg-[#19191b] hover:text-[#ededed]"
+                }`}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-1.5 text-[12px] text-[#85858b]">
+            <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} />
+            <span className="tabular-nums">{pins.length} pins loaded</span>
+          </div>
+        </div>
+      </div>
+
+      {error && (
+        <div className="rounded-[10px] border border-[#e5484d]/30 bg-[#e5484d]/10 px-4 py-3 text-[13px] text-[#ededed]">
+          {error}
+        </div>
+      )}
+
+      {/* Contact sheet masonry grid — the visual moment */}
+      {pins.length === 0 && !loading ? (
+        <div className="rounded-[12px] border hairline bg-[#19191b] p-8">
+          <div className="text-[15px] font-medium text-[#ededed]">
+            Start a Pinterest UI search
+          </div>
+          <p className="mt-1 text-[14px] text-[#a1a1a6]">
+            Pick a quick UI reference query below or type your own above
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {QUICK_PROMPTS.map((sample) => (
+              <button
+                key={sample}
+                type="button"
+                onClick={() => {
+                  setQuery(sample);
+                  void onSearch(sample, category);
+                }}
+                className="rounded-[8px] border hairline bg-[#141415] px-3 py-1.5 text-[13px] text-[#a1a1a6] transition-colors duration-150 hover:bg-[#232325] hover:text-[#ededed]"
+              >
+                {sample}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="columns-1 gap-4 sm:columns-2 lg:columns-3 xl:columns-4">
+          {pins.map((pin) => {
+            const isSelected = selectedIds.has(pin.id);
+            return (
+              <figure
+                key={pin.id}
+                className={`group mb-4 break-inside-avoid overflow-hidden rounded-[12px] border bg-[#19191b] transition-colors duration-150 ${
+                  isSelected ? "border-[#d92d3a]" : "hairline hover:border-[#ededed]/20"
+                }`}
+              >
+                <div className="relative bg-[#0f0f10]">
+                  <button
+                    type="button"
+                    onClick={() => onInspectPin(pin)}
+                    className="block w-full text-left"
+                  >
+                    <img
+                      src={pin.imageUrl}
+                      alt={pin.title}
+                      loading="lazy"
+                      className="block w-full object-cover"
+                    />
+                  </button>
+
+                  {/* Top right select button */}
+                  <button
+                    type="button"
+                    onClick={() => onToggleSelect(pin)}
+                    className={`absolute top-2.5 right-2.5 flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] font-medium transition-colors duration-150 ${
+                      isSelected
+                        ? "bg-[#d92d3a] text-white"
+                        : "bg-[#141415]/90 text-[#ededed] opacity-0 backdrop-blur-sm group-hover:opacity-100 hover:bg-[#232325]"
+                    }`}
+                  >
+                    {isSelected ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        Selected
+                      </>
+                    ) : (
+                      <>
+                        <Bookmark className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        Select
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <figcaption className="flex items-center justify-between gap-3 px-3.5 py-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[13px] font-medium text-[#ededed]">
+                      {pin.title}
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-2 text-[12px] text-[#85858b]">
+                      {pin.dominantColor && (
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full border hairline"
+                          style={{ backgroundColor: pin.dominantColor }}
+                        />
+                      )}
+                      <span className="truncate">{pin.author}</span>
+                    </div>
+                  </div>
+                  <a
+                    href={pin.sourceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    title="Open on Pinterest"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[#85858b] transition-colors duration-150 hover:bg-[#232325] hover:text-[#ededed]"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  </a>
+                </figcaption>
+              </figure>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

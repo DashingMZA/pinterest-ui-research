@@ -1,0 +1,242 @@
+// C:\Users\Admin\.gemini\antigravity\scratch\pinterest-ui-research\app\src\App.tsx
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Sidebar } from "./components/Sidebar";
+import { LiveResearchView } from "./components/LiveResearchView";
+import { ExploreView } from "./components/ExploreView";
+import { SelectedRefsView } from "./components/SelectedRefsView";
+import { AccountView } from "./components/AccountView";
+import { McpSetupView } from "./components/McpSetupView";
+import { PinDetailDrawer } from "./components/PinDetailDrawer";
+import {
+  connectPinterestToken,
+  disconnectPinterest,
+  fetchPinterestBoards,
+  getSharedState,
+  openPinterestLoginWindow,
+  removeReference,
+  saveWebviewLogin,
+  searchPinterest,
+  simulateAiSearch,
+  subscribeStateUpdates,
+  toggleSelectReference,
+  updateReferenceNote,
+} from "./lib/bridge";
+import type {
+  NavSection,
+  PinItem,
+  PinterestBoard,
+  SharedState,
+  UiCategory,
+} from "./types";
+
+const INITIAL_STATE: SharedState = {
+  version: 1,
+  auth: { connected: false, mode: "none" },
+  events: [],
+  selectedReferences: [],
+  cachedPins: {},
+};
+
+export function App() {
+  const [section, setSection] = useState<NavSection>("live");
+  const [state, setState] = useState<SharedState>(INITIAL_STATE);
+  const [bridgeOnline, setBridgeOnline] = useState(true);
+  const [explorePins, setExplorePins] = useState<PinItem[]>([]);
+  const [exploreLoading, setExploreLoading] = useState(false);
+  const [exploreError, setExploreError] = useState<string | null>(null);
+  const [lastSource, setLastSource] = useState<string | null>(null);
+  const [boards, setBoards] = useState<PinterestBoard[]>([]);
+  const [inspectedPin, setInspectedPin] = useState<PinItem | null>(null);
+
+  const loadState = useCallback(async () => {
+    try {
+      const next = await getSharedState();
+      setState(next);
+      setBridgeOnline(true);
+    } catch {
+      setBridgeOnline(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadState();
+    let unlisten: (() => void) | undefined;
+    void subscribeStateUpdates((next) => {
+      setState(next);
+      setBridgeOnline(true);
+    }).then((fn) => {
+      unlisten = fn;
+    });
+
+    const interval = setInterval(() => {
+      void loadState();
+    }, 5000);
+
+    return () => {
+      clearInterval(interval);
+      if (unlisten) unlisten();
+    };
+  }, [loadState]);
+
+  const selectedIds = useMemo(
+    () => new Set(state.selectedReferences.map((r) => r.id)),
+    [state.selectedReferences]
+  );
+
+  const selectedRefForDrawer = useMemo(
+    () =>
+      inspectedPin
+        ? state.selectedReferences.find((r) => r.id === inspectedPin.id)
+        : undefined,
+    [inspectedPin, state.selectedReferences]
+  );
+
+  const handleSearch = async (query: string, category: UiCategory) => {
+    setExploreLoading(true);
+    setExploreError(null);
+    try {
+      const res = await searchPinterest(query, category, 20);
+      setExplorePins(res.pins);
+      setLastSource(res.source);
+      await loadState();
+    } catch (err) {
+      setExploreError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setExploreLoading(false);
+    }
+  };
+
+  const handleToggleSelect = async (pin: PinItem) => {
+    if (selectedIds.has(pin.id)) {
+      const next = await removeReference(pin.id);
+      setState(next);
+    } else {
+      const next = await toggleSelectReference(pin, "", pin.tags ?? []);
+      setState(next);
+    }
+  };
+
+  const handleSaveFromDrawer = async (
+    pin: PinItem,
+    note: string,
+    tags: string[]
+  ) => {
+    if (selectedIds.has(pin.id)) {
+      const next = await updateReferenceNote(pin.id, note, tags);
+      setState(next);
+    } else {
+      const next = await toggleSelectReference(pin, note, tags);
+      setState(next);
+    }
+    setInspectedPin(null);
+  };
+
+  const handleRemoveSelection = async (pinId: string) => {
+    const next = await removeReference(pinId);
+    setState(next);
+    if (inspectedPin?.id === pinId) {
+      setInspectedPin(null);
+    }
+  };
+
+  const handleSimulateAi = async (query: string) => {
+    const next = await simulateAiSearch(query);
+    setState(next);
+  };
+
+  const handleConnectToken = async (token: string) => {
+    const next = await connectPinterestToken(token);
+    setState(next);
+    const userBoards = await fetchPinterestBoards();
+    setBoards(userBoards);
+  };
+
+  const handleRefreshBoards = async () => {
+    const userBoards = await fetchPinterestBoards();
+    setBoards(userBoards);
+  };
+
+  const handleSaveWebviewSession = async (username: string) => {
+    const next = await saveWebviewLogin(username);
+    setState(next);
+  };
+
+  const handleDisconnect = async () => {
+    const next = await disconnectPinterest();
+    setState(next);
+    setBoards([]);
+  };
+
+  return (
+    <div className="flex h-screen w-screen overflow-hidden bg-[#141415] text-[#ededed]">
+      <Sidebar
+        active={section}
+        onSelect={setSection}
+        auth={state.auth}
+        liveCount={state.events.filter((e) => e.actor === "ai").length}
+        selectedCount={state.selectedReferences.length}
+        bridgeOnline={bridgeOnline}
+      />
+
+      <main className="flex-1 overflow-y-auto">
+        {section === "live" && (
+          <LiveResearchView
+            state={state}
+            bridgeOnline={bridgeOnline}
+            onRefresh={loadState}
+            onSimulateAiSearch={handleSimulateAi}
+            onToggleSelect={handleToggleSelect}
+            onInspectPin={setInspectedPin}
+            onOpenMcpSetup={() => setSection("mcp")}
+          />
+        )}
+
+        {section === "explore" && (
+          <ExploreView
+            pins={explorePins}
+            loading={exploreLoading}
+            error={exploreError}
+            lastSource={lastSource}
+            selectedIds={selectedIds}
+            onSearch={handleSearch}
+            onToggleSelect={handleToggleSelect}
+            onInspectPin={setInspectedPin}
+          />
+        )}
+
+        {section === "references" && (
+          <SelectedRefsView
+            references={state.selectedReferences}
+            onInspect={setInspectedPin}
+            onRemove={handleRemoveSelection}
+            onGoExplore={() => setSection("explore")}
+          />
+        )}
+
+        {section === "account" && (
+          <AccountView
+            auth={state.auth}
+            boards={boards}
+            onOpenWebviewLogin={openPinterestLoginWindow}
+            onSaveWebviewSession={handleSaveWebviewSession}
+            onConnectToken={handleConnectToken}
+            onRefreshBoards={handleRefreshBoards}
+            onDisconnect={handleDisconnect}
+          />
+        )}
+
+        {section === "mcp" && <McpSetupView bridgeOnline={bridgeOnline} />}
+      </main>
+
+      <PinDetailDrawer
+        pin={inspectedPin}
+        selectedRef={selectedRefForDrawer}
+        onClose={() => setInspectedPin(null)}
+        onSaveSelection={handleSaveFromDrawer}
+        onRemoveSelection={handleRemoveSelection}
+      />
+    </div>
+  );
+}
+
+export default App;
