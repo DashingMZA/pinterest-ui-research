@@ -1,5 +1,6 @@
 // C:\Users\Admin\.gemini\antigravity\scratch\pinterest-ui-research\app\src\App.tsx
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { TitleBar } from "./components/TitleBar";
 import { Sidebar } from "./components/Sidebar";
 import { LiveResearchView } from "./components/LiveResearchView";
 import { ExploreView } from "./components/ExploreView";
@@ -167,66 +168,79 @@ export function App() {
     setBoards([]);
   };
 
+  const sectionTitles: Record<NavSection, string> = {
+    live: "Live research",
+    explore: "Explore pins",
+    references: "Selected refs",
+    account: "Pinterest account",
+    mcp: "MCP connection",
+  };
+
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#141415] text-[#ededed]">
-      <Sidebar
-        active={section}
-        onSelect={setSection}
-        auth={state.auth}
-        liveCount={state.events.filter((e) => e.actor === "ai").length}
-        selectedCount={state.selectedReferences.length}
-        bridgeOnline={bridgeOnline}
-      />
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#141415] text-[#ededed]">
+      <TitleBar bridgeOnline={bridgeOnline} activeTitle={sectionTitles[section]} />
 
-      <main className="flex-1 overflow-y-auto">
-        {section === "live" && (
-          <LiveResearchView
-            state={state}
-            bridgeOnline={bridgeOnline}
-            onRefresh={loadState}
-            onSimulateAiSearch={handleSimulateAi}
-            onToggleSelect={handleToggleSelect}
-            onInspectPin={setInspectedPin}
-            onOpenMcpSetup={() => setSection("mcp")}
-          />
-        )}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <Sidebar
+          active={section}
+          onSelect={setSection}
+          auth={state.auth}
+          liveCount={state.events.filter((e) => e.actor === "ai").length}
+          selectedCount={state.selectedReferences.length}
+        />
 
-        {section === "explore" && (
-          <ExploreView
-            pins={explorePins}
-            loading={exploreLoading}
-            error={exploreError}
-            lastSource={lastSource}
-            selectedIds={selectedIds}
-            onSearch={handleSearch}
-            onToggleSelect={handleToggleSelect}
-            onInspectPin={setInspectedPin}
-          />
-        )}
+        <main className="flex-1 overflow-y-auto">
+          <div key={section} className="view-enter">
+            {section === "live" && (
+              <LiveResearchView
+                state={state}
+                bridgeOnline={bridgeOnline}
+                onRefresh={loadState}
+                onSimulateAiSearch={handleSimulateAi}
+                onToggleSelect={handleToggleSelect}
+                onInspectPin={setInspectedPin}
+                onOpenMcpSetup={() => setSection("mcp")}
+              />
+            )}
 
-        {section === "references" && (
-          <SelectedRefsView
-            references={state.selectedReferences}
-            onInspect={setInspectedPin}
-            onRemove={handleRemoveSelection}
-            onGoExplore={() => setSection("explore")}
-          />
-        )}
+            {section === "explore" && (
+              <ExploreView
+                pins={explorePins}
+                loading={exploreLoading}
+                error={exploreError}
+                lastSource={lastSource}
+                selectedIds={selectedIds}
+                onSearch={handleSearch}
+                onToggleSelect={handleToggleSelect}
+                onInspectPin={setInspectedPin}
+              />
+            )}
 
-        {section === "account" && (
-          <AccountView
-            auth={state.auth}
-            boards={boards}
-            onOpenWebviewLogin={openPinterestLoginWindow}
-            onSaveWebviewSession={handleSaveWebviewSession}
-            onConnectToken={handleConnectToken}
-            onRefreshBoards={handleRefreshBoards}
-            onDisconnect={handleDisconnect}
-          />
-        )}
+            {section === "references" && (
+              <SelectedRefsView
+                references={state.selectedReferences}
+                onInspect={setInspectedPin}
+                onRemove={handleRemoveSelection}
+                onGoExplore={() => setSection("explore")}
+              />
+            )}
 
-        {section === "mcp" && <McpSetupView bridgeOnline={bridgeOnline} />}
-      </main>
+            {section === "account" && (
+              <AccountView
+                auth={state.auth}
+                boards={boards}
+                onOpenWebviewLogin={openPinterestLoginWindow}
+                onSaveWebviewSession={handleSaveWebviewSession}
+                onConnectToken={handleConnectToken}
+                onRefreshBoards={handleRefreshBoards}
+                onDisconnect={handleDisconnect}
+              />
+            )}
+
+            {section === "mcp" && <McpSetupView bridgeOnline={bridgeOnline} />}
+          </div>
+        </main>
+      </div>
 
       <PinDetailDrawer
         pin={inspectedPin}

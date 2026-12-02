@@ -629,8 +629,9 @@ fn remove_reference(app: AppHandle, pin_id: String) -> Result<SharedState, Strin
 }
 
 #[tauri::command]
-fn open_pinterest_login_window(app: AppHandle) -> Result<(), String> {
+async fn open_pinterest_login_window(app: AppHandle) -> Result<(), String> {
     if let Some(existing) = app.get_webview_window("pinterest-login") {
+        let _ = existing.unminimize();
         let _ = existing.show();
         let _ = existing.set_focus();
         return Ok(());
@@ -644,6 +645,11 @@ fn open_pinterest_login_window(app: AppHandle) -> Result<(), String> {
         .title("Sign in to Pinterest")
         .inner_size(980.0, 740.0)
         .center()
+        .decorations(true)
+        .closable(true)
+        .resizable(true)
+        .focused(true)
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
         .build()
         .map_err(|e| e.to_string())?;
 

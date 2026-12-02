@@ -15,7 +15,6 @@ interface SidebarProps {
   auth: PinterestAuthState;
   liveCount: number;
   selectedCount: number;
-  bridgeOnline: boolean;
 }
 
 export function Sidebar({
@@ -24,7 +23,6 @@ export function Sidebar({
   auth,
   liveCount,
   selectedCount,
-  bridgeOnline,
 }: SidebarProps) {
   const researchItems: Array<{
     id: NavSection;
@@ -47,32 +45,9 @@ export function Sidebar({
   ];
 
   return (
-    <aside className="flex h-full w-[248px] shrink-0 flex-col border-r hairline bg-[#0f0f10] px-4 py-5 select-none">
-      {/* Wordmark */}
-      <div className="flex items-center justify-between px-2">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-6 w-6 items-center justify-center rounded-[6px] bg-[#d92d3a] text-[13px] font-semibold text-white">
-            P
-          </span>
-          <span className="text-[15px] font-medium tracking-tight text-[#ededed]">
-            PinScope UI
-          </span>
-        </div>
-        <span
-          title={bridgeOnline ? "MCP bridge listening on :47821" : "Bridge offline"}
-          className="flex items-center gap-1.5 font-mono text-[11px] text-[#85858b]"
-        >
-          <span
-            className={`h-1.5 w-1.5 rounded-full ${
-              bridgeOnline ? "bg-[#4cc38a]" : "bg-[#85858b]"
-            }`}
-          />
-          MCP
-        </span>
-      </div>
-
+    <aside className="flex h-full w-[248px] shrink-0 flex-col border-r hairline bg-[#0f0f10] px-4 py-4 select-none">
       {/* Research group */}
-      <div className="mt-6">
+      <div>
         <div className="px-2 pb-2 text-[12px] font-normal text-[#85858b]">
           Research
         </div>
