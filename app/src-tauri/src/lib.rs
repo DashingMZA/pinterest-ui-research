@@ -146,6 +146,8 @@ pub struct SearchResponse {
     pub pins: Vec<PinItem>,
     pub source: String,
     pub query: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_bookmark: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -274,7 +276,9 @@ async fn run_pinterest_search(
     category: &str,
     limit: usize,
     access_token: Option<&str>,
-) -> Result<(Vec<PinItem>, String), String> {
+    bookmark: Option<&str>,
+    exclude_ids: &[String],
+) -> Result<(Vec<PinItem>, String, Option<String>), String> {
     let full_query = if !category.is_empty() && category != "all" {
         format!("{} {} ui design", query, category)
     } else if query.to_lowercase().contains("ui") || query.to_lowercase().contains("interface") {
@@ -365,7 +369,11 @@ async fn run_pinterest_search(
                                 });
                             }
                             if !pins.is_empty() {
-                                return Ok((pins, "Pinterest API v5".to_string()));
+                                let next_bm = json
+                                    .get("bookmark")
+                                    .and_then(|v| v.as_str())
+                                    .map(|s| s.to_string());
+                                return Ok((pins, "Pinterest API v5".to_string(), next_bm));
                             }
                         }
                     }
@@ -410,12 +418,18 @@ async fn run_pinterest_search(
         }
     }
 
+    let mut options = serde_json::json!({
+        "query": full_query,
+        "scope": "pins",
+        "page_size": limit.min(25)
+    });
+    if let Some(bm) = bookmark {
+        if !bm.trim().is_empty() && bm != "-end-" {
+            options["bookmarks"] = serde_json::json!([bm]);
+        }
+    }
     let data_json = serde_json::json!({
-        "options": {
-            "query": full_query,
-            "scope": "pins",
-            "page_size": limit.min(25)
-        },
+        "options": options,
         "context": {}
     })
     .to_string();
@@ -461,8 +475,14 @@ async fn run_pinterest_search(
         .cloned()
         .unwrap_or_default();
 
+    let next_bookmark = json
+        .pointer("/resource_response/bookmark")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty() && *s != "-end-")
+        .map(|s| s.to_string());
+
     let mut pins = Vec::new();
-    let mut seen_ids = std::collections::HashSet::new();
+    let mut seen_ids: std::collections::HashSet<String> = exclude_ids.iter().cloned().collect();
     let mut seen_imgs = std::collections::HashSet::new();
     for row in results {
         let id = row
@@ -544,7 +564,7 @@ async fn run_pinterest_search(
         }
     }
 
-    Ok((pins, "Pinterest public".to_string()))
+    Ok((pins, "Pinterest public".to_string(), next_bookmark))
 }
 
 // --- Tauri Commands ---
@@ -555,16 +575,36 @@ fn get_state() -> SharedState {
 }
 
 #[tauri::command]
+fn clear_research_history(app: AppHandle) -> Result<SharedState, String> {
+    let mut state = load_state();
+    state.events.clear();
+    state.cached_pins.clear();
+    persist_state(&state)?;
+    emit_state(&app, &state);
+    Ok(state)
+}
+
+#[tauri::command]
 async fn search_pinterest(
     app: AppHandle,
     query: String,
     category: String,
     limit: Option<usize>,
+    bookmark: Option<String>,
+    exclude_ids: Option<Vec<String>>,
 ) -> Result<SearchResponse, String> {
     let mut state = load_state();
     let token = state.auth.access_token.clone();
-    let (pins, source) =
-        run_pinterest_search(&query, &category, limit.unwrap_or(18), token.as_deref()).await?;
+    let excluded = exclude_ids.unwrap_or_default();
+    let (pins, source, next_bookmark) = run_pinterest_search(
+        &query,
+        &category,
+        limit.unwrap_or(18),
+        token.as_deref(),
+        bookmark.as_deref(),
+        &excluded,
+    )
+    .await?;
 
     for pin in &pins {
         state.cached_pins.insert(pin.id.clone(), pin.clone());
@@ -590,6 +630,7 @@ async fn search_pinterest(
         pins,
         source,
         query,
+        next_bookmark,
     })
 }
 
@@ -597,7 +638,16 @@ async fn search_pinterest(
 async fn simulate_ai_search(app: AppHandle, query: String) -> Result<SharedState, String> {
     let mut state = load_state();
     let token = state.auth.access_token.clone();
-    let (pins, source) = run_pinterest_search(&query, "all", 10, token.as_deref()).await?;
+    let already_cached: Vec<String> = state.cached_pins.keys().cloned().collect();
+    let (pins, source, _) = run_pinterest_search(
+        &query,
+        "all",
+        10,
+        token.as_deref(),
+        None,
+        &already_cached,
+    )
+    .await?;
 
     for pin in &pins {
         state.cached_pins.insert(pin.id.clone(), pin.clone());
@@ -774,6 +824,8 @@ async fn open_pinterest_login_window(app: AppHandle) -> Result<(), String> {
 
     let app_for_hook = app.clone();
     let captured = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let saw_login_page = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let is_fresh_login = !load_state().auth.connected;
     WebviewWindowBuilder::new(&app, "pinterest-login", WebviewUrl::External(url))
         .title("Sign in to Pinterest")
         .inner_size(980.0, 740.0)
@@ -782,12 +834,18 @@ async fn open_pinterest_login_window(app: AppHandle) -> Result<(), String> {
         .closable(true)
         .resizable(true)
         .focused(true)
+        .incognito(is_fresh_login)
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
         .on_page_load(move |window, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
                 let current_url = payload.url().as_str().to_string();
+                if current_url.contains("pinterest.com/login") || current_url.contains("accounts.google.com") {
+                    saw_login_page.store(true, std::sync::atomic::Ordering::SeqCst);
+                    return;
+                }
                 if current_url.contains("pinterest.com")
                     && !current_url.contains("/login")
+                    && saw_login_page.load(std::sync::atomic::Ordering::SeqCst)
                     && !captured.load(std::sync::atomic::Ordering::SeqCst)
                 {
                     let app_handle = app_for_hook.clone();
@@ -796,7 +854,7 @@ async fn open_pinterest_login_window(app: AppHandle) -> Result<(), String> {
 
                     // Run cookie reading strictly off the WebView2 UI thread to avoid deadlocks
                     tauri::async_runtime::spawn(async move {
-                        tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+                        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
                         if captured_clone.load(std::sync::atomic::Ordering::SeqCst) {
                             return;
                         }
@@ -822,32 +880,30 @@ async fn open_pinterest_login_window(app: AppHandle) -> Result<(), String> {
                             cookie_parts.push(format!("{}={}", name, value));
                         }
 
-                        if is_authed
-                            && !cookie_parts.is_empty()
-                            && !captured_clone.swap(true, std::sync::atomic::Ordering::SeqCst)
-                        {
+                        if is_authed && !cookie_parts.is_empty() {
                             let cookie_header = cookie_parts.join("; ");
-                            let profile = fetch_pinterest_webview_profile(&cookie_header, &csrf).await;
-                            let (username, account_name, avatar_url) = match profile {
-                                Some((u, name, av)) => (u, name, av),
-                                None => ("pinterest_user".to_string(), "Pinterest Account".to_string(), None),
-                            };
-
-                            let mut state = load_state();
-                            state.auth = PinterestAuthState {
-                                connected: true,
-                                mode: "webview_session".to_string(),
-                                username: Some(username),
-                                account_name: Some(account_name),
-                                avatar_url,
-                                access_token: state.auth.access_token,
-                                session_cookie: Some(cookie_header),
-                                csrf_token: if csrf.is_empty() { None } else { Some(csrf) },
-                                updated_at: Some(Utc::now().to_rfc3339()),
-                            };
-                            let _ = persist_state(&state);
-                            emit_state(&app_handle, &state);
-                            let _ = win_clone.destroy();
+                            // Only complete & close if Pinterest actually returns a real authenticated user profile
+                            if let Some((username, account_name, avatar_url)) =
+                                fetch_pinterest_webview_profile(&cookie_header, &csrf).await
+                            {
+                                if !captured_clone.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                                    let mut state = load_state();
+                                    state.auth = PinterestAuthState {
+                                        connected: true,
+                                        mode: "webview_session".to_string(),
+                                        username: Some(username),
+                                        account_name: Some(account_name),
+                                        avatar_url,
+                                        access_token: state.auth.access_token,
+                                        session_cookie: Some(cookie_header),
+                                        csrf_token: if csrf.is_empty() { None } else { Some(csrf) },
+                                        updated_at: Some(Utc::now().to_rfc3339()),
+                                    };
+                                    let _ = persist_state(&state);
+                                    emit_state(&app_handle, &state);
+                                    let _ = win_clone.destroy();
+                                }
+                            }
                         }
                     });
                 }
@@ -1196,6 +1252,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_state,
+            clear_research_history,
             search_pinterest,
             simulate_ai_search,
             toggle_select_reference,

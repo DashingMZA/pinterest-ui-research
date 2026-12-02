@@ -81,6 +81,7 @@ export interface SearchResponse {
   pins: PinItem[];
   source: string;
   query: string;
+  nextBookmark?: string | null;
 }
 
 export interface UpdateInfo {

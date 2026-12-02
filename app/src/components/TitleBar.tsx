@@ -1,7 +1,17 @@
 // C:\Users\Admin\.gemini\antigravity\scratch\pinterest-ui-research\app\src\components\TitleBar.tsx
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ArrowDownToLine, Copy, Globe, Minus, RefreshCw, Square, X } from "lucide-react";
+import {
+  ArrowDownToLine,
+  Copy,
+  Globe,
+  Minus,
+  PanelLeftClose,
+  PanelLeftOpen,
+  RefreshCw,
+  Square,
+  X,
+} from "lucide-react";
 import { isTauriRuntime } from "../lib/bridge";
 import { STRINGS, type Lang } from "../lib/i18n";
 import type { UpdateInfo } from "../types";
@@ -9,6 +19,8 @@ import type { UpdateInfo } from "../types";
 interface TitleBarProps {
   lang: Lang;
   onToggleLang: () => void;
+  sidebarOpen: boolean;
+  onToggleSidebar: () => void;
   bridgeOnline: boolean;
   activeTitle: string;
   updateInfo: UpdateInfo | null;
@@ -21,6 +33,8 @@ interface TitleBarProps {
 export function TitleBar({
   lang,
   onToggleLang,
+  sidebarOpen,
+  onToggleSidebar,
   bridgeOnline,
   activeTitle,
   updateInfo,
@@ -75,11 +89,31 @@ export function TitleBar({
       onDoubleClick={handleToggleMaximize}
       className="flex h-10 w-full shrink-0 items-center justify-between border-b hairline bg-[#0a0a0b] pl-4 pr-1 select-none"
     >
-      {/* Left: brand + active view breadcrumb */}
+      {/* Left: sidebar toggle + brand + active view breadcrumb */}
       <div
         data-tauri-drag-region
-        className="flex items-center gap-2.5 text-[13px]"
+        className="flex items-center gap-2 text-[13px]"
       >
+        <button
+          type="button"
+          onClick={onToggleSidebar}
+          title={
+            sidebarOpen
+              ? lang === "pt"
+                ? "Recolher barra lateral"
+                : "Collapse sidebar"
+              : lang === "pt"
+                ? "Expandir barra lateral"
+                : "Expand sidebar"
+          }
+          className="mr-0.5 flex h-7 w-7 items-center justify-center rounded-[6px] text-[#a1a1aa] hover:bg-[#1c1c1f] hover:text-[#f4f4f5]"
+        >
+          {sidebarOpen ? (
+            <PanelLeftClose className="h-4 w-4" strokeWidth={1.5} />
+          ) : (
+            <PanelLeftOpen className="h-4 w-4" strokeWidth={1.5} />
+          )}
+        </button>
         <span
           data-tauri-drag-region
           className="flex h-5 w-5 items-center justify-center rounded-[5px] bg-[#d92d3a] text-[11px] font-semibold text-white btn-primary-highlight"
@@ -128,14 +162,14 @@ export function TitleBar({
             type="button"
             disabled={checkingUpdate}
             onClick={onCheckUpdate}
-            title={`v${updateInfo?.currentVersion ?? "1.0.6"}`}
+            title={`v${updateInfo?.currentVersion ?? "1.0.7"}`}
             className="mr-1 flex h-7 items-center gap-1.5 rounded-[6px] border hairline bg-[#141416] px-2 font-mono text-[11px] text-[#85858b] hover:bg-[#1c1c1f] hover:text-[#f4f4f5] disabled:opacity-50"
           >
             <RefreshCw
               className={`h-3 w-3 ${checkingUpdate ? "animate-spin" : ""}`}
               strokeWidth={1.5}
             />
-            <span>v{updateInfo?.currentVersion ?? "1.0.6"}</span>
+            <span>v{updateInfo?.currentVersion ?? "1.0.7"}</span>
           </button>
         )}
 

@@ -1,5 +1,5 @@
 // C:\Users\Admin\.gemini\antigravity\scratch\pinterest-ui-research\app\src\components\LiveResearchView.tsx
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   ArrowUpRight,
   Bookmark,
@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Search,
   Terminal,
+  Trash2,
 } from "lucide-react";
 import { STRINGS, type Lang } from "../lib/i18n";
 import type { PinItem, ResearchEvent, SharedState } from "../types";
@@ -18,6 +19,7 @@ interface LiveResearchViewProps {
   state: SharedState;
   bridgeOnline: boolean;
   onRefresh: () => Promise<void>;
+  onClearHistory: () => Promise<void>;
   onSimulateAiSearch: (query: string) => Promise<void>;
   onToggleSelect: (pin: PinItem) => Promise<void>;
   onInspectPin: (pin: PinItem) => void;
@@ -42,6 +44,7 @@ export function LiveResearchView({
   state,
   bridgeOnline,
   onRefresh,
+  onClearHistory,
   onSimulateAiSearch,
   onToggleSelect,
   onInspectPin,
@@ -50,6 +53,7 @@ export function LiveResearchView({
   const t = STRINGS[lang];
   const [simulating, setSimulating] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const [filterActor, setFilterActor] = useState<"all" | "ai" | "user">("all");
 
   const selectedIds = new Set(state.selectedReferences.map((r) => r.id));
@@ -58,27 +62,14 @@ export function LiveResearchView({
     filterActor === "all" ? true : e.actor === filterActor
   );
 
-  // Build 12-point monochrome activity sparkline from real events
-  const chartPoints = useMemo(() => {
-    const buckets = new Array<number>(12).fill(0);
-    const total = state.events.length;
-    state.events.forEach((ev, idx) => {
-      const slot = Math.min(11, Math.floor(((total - 1 - idx) / Math.max(total, 1)) * 12));
-      buckets[slot] += ev.resultCount ? Math.min(ev.resultCount, 12) : 2;
-    });
-    const maxVal = Math.max(...buckets, 10);
-    const width = 760;
-    const height = 148;
-    const pts = buckets.map((val, i) => {
-      const x = Math.round((i / 11) * width);
-      const y = Math.round(height - 16 - (val / maxVal) * (height - 34));
-      return { x, y, val };
-    });
-    const linePath = pts.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
-    const areaPath = `${linePath} L ${width} ${height} L 0 ${height} Z`;
-    const activeIdx = pts.reduce((best, p, i) => (p.val >= pts[best].val ? i : best), 0);
-    return { pts, linePath, areaPath, width, height, activeIdx };
-  }, [state.events]);
+  const handleClear = async () => {
+    setClearing(true);
+    try {
+      await onClearHistory();
+    } finally {
+      setClearing(false);
+    }
+  };
 
   const handleSimulate = async () => {
     setSimulating(true);
@@ -116,6 +107,17 @@ export function LiveResearchView({
           <p className="mt-1 text-[13.5px] text-[#6e6e77]">{t.liveSubtitle}</p>
         </div>
         <div className="flex items-center gap-2">
+          {state.events.length > 0 && (
+            <button
+              type="button"
+              disabled={clearing}
+              onClick={handleClear}
+              className="flex h-9 items-center gap-2 rounded-[10px] border hairline bg-[#141416] px-3.5 text-[13px] font-medium text-[#a1a1aa] hover:bg-[#1c1c1f] hover:text-[#ef4444] disabled:opacity-50"
+            >
+              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+              {lang === "pt" ? "Limpar" : "Clear"}
+            </button>
+          )}
           <button
             type="button"
             onClick={handleRefresh}
@@ -207,85 +209,6 @@ export function LiveResearchView({
         </div>
       </div>
 
-      {/* Monochrome Activity Overview Chart (Slavik reference centerpiece) */}
-      <section className="rounded-[14px] border hairline bg-[#141416] p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <div className="text-[13px] text-[#a1a1aa]">
-              {lang === "pt" ? "Volume de pesquisa ao longo da sessão" : "Research activity over session"}
-            </div>
-            <div className="mt-1.5 flex items-baseline gap-2.5">
-              <span className="font-mono text-[26px] font-medium leading-none tabular-nums text-[#f4f4f5]">
-                {Object.keys(state.cachedPins).length}
-              </span>
-              <span className="text-[12px] text-[#6e6e77]">
-                {lang === "pt" ? "pins indexados no cache local" : "pins indexed in local cache"}
-              </span>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onOpenMcpSetup}
-            className="flex h-8 items-center gap-1.5 rounded-[8px] border hairline bg-[#1c1c1f] px-3 text-[12px] text-[#a1a1aa] hover:text-[#f4f4f5]"
-          >
-            <Terminal className="h-3.5 w-3.5 text-[#6e6e77]" strokeWidth={1.5} />
-            {t.mcpConfig}
-          </button>
-        </div>
-
-        <div className="mt-4 w-full overflow-hidden">
-          <svg
-            viewBox={`0 0 ${chartPoints.width} ${chartPoints.height}`}
-            className="h-[140px] w-full"
-            preserveAspectRatio="none"
-          >
-            <defs>
-              <linearGradient id="pinscopeAreaFade" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#f4f4f5" stopOpacity="0.14" />
-                <stop offset="100%" stopColor="#f4f4f5" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-            {/* Subtle horizontal gridlines */}
-            {[32, 72, 112].map((y) => (
-              <line
-                key={y}
-                x1="0"
-                y1={y}
-                x2={chartPoints.width}
-                y2={y}
-                stroke="rgba(255,255,255,0.05)"
-                strokeWidth="1"
-              />
-            ))}
-            <path d={chartPoints.areaPath} fill="url(#pinscopeAreaFade)" />
-            <path
-              d={chartPoints.linePath}
-              fill="none"
-              stroke="rgba(244,244,245,0.75)"
-              strokeWidth="1.5"
-            />
-            {chartPoints.pts[chartPoints.activeIdx] && (
-              <>
-                <line
-                  x1={chartPoints.pts[chartPoints.activeIdx].x}
-                  y1="10"
-                  x2={chartPoints.pts[chartPoints.activeIdx].x}
-                  y2={chartPoints.height}
-                  stroke="rgba(255,255,255,0.16)"
-                  strokeWidth="1"
-                />
-                <circle
-                  cx={chartPoints.pts[chartPoints.activeIdx].x}
-                  cy={chartPoints.pts[chartPoints.activeIdx].y}
-                  r="4"
-                  fill="#f4f4f5"
-                />
-              </>
-            )}
-          </svg>
-        </div>
-      </section>
-
       {/* Bottom 2-column grid: Activity Stream + Quick References */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         {/* Left 2 cols: Live Stream with Slavik underline tabs */}
@@ -317,9 +240,19 @@ export function LiveResearchView({
                 );
               })}
             </div>
-            <span className="font-mono text-[11px] tabular-nums text-[#6e6e77]">
-              {visibleEvents.length}
-            </span>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={onOpenMcpSetup}
+                className="flex items-center gap-1.5 text-[12px] text-[#a1a1aa] hover:text-[#f4f4f5]"
+              >
+                <Terminal className="h-3.5 w-3.5 text-[#6e6e77]" strokeWidth={1.5} />
+                {t.mcpConfig}
+              </button>
+              <span className="font-mono text-[11px] tabular-nums text-[#6e6e77]">
+                {visibleEvents.length}
+              </span>
+            </div>
           </div>
 
           {visibleEvents.length === 0 ? (

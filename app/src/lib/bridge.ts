@@ -41,12 +41,27 @@ export async function getSharedState(): Promise<SharedState> {
 export async function searchPinterest(
   query: string,
   category: UiCategory,
-  limit = 18
+  limit = 18,
+  bookmark?: string | null,
+  excludeIds?: string[]
 ): Promise<SearchResponse> {
   if (isTauriRuntime()) {
-    return invoke<SearchResponse>("search_pinterest", { query, category, limit });
+    return invoke<SearchResponse>("search_pinterest", {
+      query,
+      category,
+      limit,
+      bookmark: bookmark ?? null,
+      excludeIds: excludeIds ?? [],
+    });
   }
   throw new Error("Run inside the Tauri v2 desktop app to query Pinterest directly.");
+}
+
+export async function clearResearchHistory(): Promise<SharedState> {
+  if (isTauriRuntime()) {
+    return invoke<SharedState>("clear_research_history");
+  }
+  return emptyState;
 }
 
 export async function toggleSelectReference(

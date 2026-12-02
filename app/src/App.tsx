@@ -10,6 +10,7 @@ import { McpSetupView } from "./components/McpSetupView";
 import { PinDetailDrawer } from "./components/PinDetailDrawer";
 import {
   checkGithubUpdate,
+  clearResearchHistory,
   connectPinterestToken,
   disconnectPinterest,
   downloadAndInstallUpdate,
@@ -45,8 +46,11 @@ const INITIAL_STATE: SharedState = {
 
 export function App() {
   const [lang, setLang] = useState<Lang>(() => getInitialLang());
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [section, setSection] = useState<NavSection>("live");
   const [state, setState] = useState<SharedState>(INITIAL_STATE);
+  const [exploreBookmark, setExploreBookmark] = useState<string | null>(null);
+  const [seenExploreIds, setSeenExploreIds] = useState<string[]>([]);
 
   const toggleLang = useCallback(() => {
     setLang((prev) => {
@@ -159,8 +163,10 @@ export function App() {
     setExploreLoading(true);
     setExploreError(null);
     try {
-      const res = await searchPinterest(query, category, 20);
+      const res = await searchPinterest(query, category, 20, null, []);
       setExplorePins(res.pins);
+      setExploreBookmark(res.nextBookmark ?? null);
+      setSeenExploreIds(res.pins.map((p) => p.id));
       setLastSource(res.source);
       await loadState();
     } catch (err) {
@@ -168,6 +174,30 @@ export function App() {
     } finally {
       setExploreLoading(false);
     }
+  };
+
+  const handleLoadMore = async (query: string, category: UiCategory) => {
+    setExploreLoading(true);
+    setExploreError(null);
+    try {
+      const res = await searchPinterest(query, category, 20, exploreBookmark, seenExploreIds);
+      if (res.pins.length > 0) {
+        setExplorePins(res.pins);
+        setSeenExploreIds((prev) => Array.from(new Set([...prev, ...res.pins.map((p) => p.id)])));
+      }
+      setExploreBookmark(res.nextBookmark ?? null);
+      setLastSource(res.source);
+      await loadState();
+    } catch (err) {
+      setExploreError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setExploreLoading(false);
+    }
+  };
+
+  const handleClearHistory = async () => {
+    const next = await clearResearchHistory();
+    setState(next);
   };
 
   const handleToggleSelect = async (pin: PinItem) => {
@@ -245,6 +275,8 @@ export function App() {
       <TitleBar
         lang={lang}
         onToggleLang={toggleLang}
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={() => setSidebarOpen((v) => !v)}
         bridgeOnline={bridgeOnline}
         activeTitle={sectionTitles[section]}
         updateInfo={updateInfo}
@@ -255,15 +287,17 @@ export function App() {
       />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <Sidebar
-          lang={lang}
-          active={section}
-          onSelect={setSection}
-          auth={state.auth}
-          liveCount={state.events.filter((e) => e.actor === "ai").length}
-          selectedCount={state.selectedReferences.length}
-          bridgeOnline={bridgeOnline}
-        />
+        {sidebarOpen && (
+          <Sidebar
+            lang={lang}
+            active={section}
+            onSelect={setSection}
+            auth={state.auth}
+            liveCount={state.events.filter((e) => e.actor === "ai").length}
+            selectedCount={state.selectedReferences.length}
+            bridgeOnline={bridgeOnline}
+          />
+        )}
 
         <main className="flex-1 overflow-y-auto">
           <div key={section} className="view-enter">
@@ -273,6 +307,7 @@ export function App() {
                 state={state}
                 bridgeOnline={bridgeOnline}
                 onRefresh={loadState}
+                onClearHistory={handleClearHistory}
                 onSimulateAiSearch={handleSimulateAi}
                 onToggleSelect={handleToggleSelect}
                 onInspectPin={setInspectedPin}
@@ -287,8 +322,10 @@ export function App() {
                 loading={exploreLoading}
                 error={exploreError}
                 lastSource={lastSource}
+                hasMore={Boolean(exploreBookmark)}
                 selectedIds={selectedIds}
                 onSearch={handleSearch}
+                onLoadMore={handleLoadMore}
                 onToggleSelect={handleToggleSelect}
                 onInspectPin={setInspectedPin}
               />

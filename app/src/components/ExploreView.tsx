@@ -5,6 +5,7 @@ import {
   Check,
   ExternalLink,
   Search,
+  Shuffle,
   SlidersHorizontal,
 } from "lucide-react";
 import { openExternalUrl } from "../lib/bridge";
@@ -17,8 +18,10 @@ interface ExploreViewProps {
   loading: boolean;
   error: string | null;
   lastSource: string | null;
+  hasMore: boolean;
   selectedIds: Set<string>;
   onSearch: (query: string, category: UiCategory) => Promise<void>;
+  onLoadMore: (query: string, category: UiCategory) => Promise<void>;
   onToggleSelect: (pin: PinItem) => Promise<void>;
   onInspectPin: (pin: PinItem) => void;
 }
@@ -47,8 +50,10 @@ export function ExploreView({
   loading,
   error,
   lastSource,
+  hasMore,
   selectedIds,
   onSearch,
+  onLoadMore,
   onToggleSelect,
   onInspectPin,
 }: ExploreViewProps) {
@@ -128,6 +133,22 @@ export function ExploreView({
           >
             {loading ? t.searchingBtn : t.searchBtn}
           </button>
+          {pins.length > 0 && (
+            <button
+              type="button"
+              disabled={loading || !query.trim()}
+              onClick={() => void onLoadMore(query.trim(), category)}
+              title={
+                lang === "pt"
+                  ? "Buscar outras referências diferentes sem repetir as atuais"
+                  : "Fetch a fresh batch of different UI pins"
+              }
+              className="flex h-10 items-center gap-2 rounded-[8px] border hairline bg-[#141416] px-4 text-[13px] font-medium text-[#f4f4f5] hover:bg-[#1c1c1f] disabled:opacity-50"
+            >
+              <Shuffle className="h-3.5 w-3.5 text-[#a1a1aa]" strokeWidth={1.5} />
+              {lang === "pt" ? "Buscar outras" : "Find different"}
+            </button>
+          )}
         </form>
 
         {/* Categories */}
@@ -269,6 +290,24 @@ export function ExploreView({
               </figure>
             );
           })}
+        </div>
+      )}
+
+      {pins.length > 0 && hasMore && (
+        <div className="flex justify-center pt-2 pb-4">
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void onLoadMore(query.trim(), category)}
+            className="flex h-10 items-center gap-2 rounded-[10px] border hairline bg-[#141416] px-5 text-[13px] font-medium text-[#f4f4f5] hover:bg-[#1c1c1f] disabled:opacity-50"
+          >
+            <Shuffle className="h-4 w-4 text-[#a1a1aa]" strokeWidth={1.5} />
+            {loading
+              ? t.searchingBtn
+              : lang === "pt"
+                ? "Buscar outras referências de UI"
+                : "Load more different UI pins"}
+          </button>
         </div>
       )}
     </div>
