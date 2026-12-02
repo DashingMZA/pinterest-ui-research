@@ -53,4 +53,5 @@ export interface SharedState {
   events: ResearchEvent[];
   selectedReferences: SelectedReference[];
   cachedPins: Record<string, PinItem>;
+  pendingSpecRequests?: string[];
 }

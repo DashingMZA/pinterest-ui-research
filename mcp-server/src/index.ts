@@ -257,6 +257,7 @@ server.tool(
           text: JSON.stringify(
             {
               count: state.selectedReferences.length,
+              pendingSpecRequests: state.pendingSpecRequests ?? [],
               references: state.selectedReferences,
             },
             null,

@@ -124,6 +124,8 @@ pub struct SharedState {
     pub selected_references: Vec<SelectedReference>,
     #[serde(default)]
     pub cached_pins: HashMap<String, PinItem>,
+    #[serde(default)]
+    pub pending_spec_requests: Vec<String>,
 }
 
 fn default_version() -> u32 {
@@ -138,6 +140,7 @@ impl Default for SharedState {
             events: Vec::new(),
             selected_references: Vec::new(),
             cached_pins: HashMap::new(),
+            pending_spec_requests: Vec::new(),
         }
     }
 }
@@ -832,6 +835,41 @@ fn update_reference_note(
 fn remove_reference(app: AppHandle, pin_id: String) -> Result<SharedState, String> {
     let mut state = load_state();
     state.selected_references.retain(|r| r.pin.id != pin_id);
+    state.pending_spec_requests.retain(|id| id != &pin_id);
+    persist_state(&state)?;
+    emit_state(&app, &state);
+    Ok(state)
+}
+
+#[tauri::command]
+fn request_ai_ui_spec(app: AppHandle, pin_id: String) -> Result<SharedState, String> {
+    let mut state = load_state();
+    if !state.pending_spec_requests.contains(&pin_id) {
+        state.pending_spec_requests.insert(0, pin_id.clone());
+    }
+    let title = state
+        .selected_references
+        .iter()
+        .find(|r| r.pin.id == pin_id)
+        .map(|r| r.pin.title.clone())
+        .unwrap_or_else(|| pin_id.clone());
+
+    state.events.insert(
+        0,
+        ResearchEvent {
+            id: Uuid::new_v4().to_string(),
+            timestamp: Utc::now().to_rfc3339(),
+            actor: "user".to_string(),
+            action: "inspect_pin".to_string(),
+            query: None,
+            category: None,
+            result_count: None,
+            pin_id: Some(pin_id),
+            summary: format!("Requested AI JSON UI spec for \"{}\"", title),
+            results_preview: None,
+        },
+    );
+    state.events.truncate(120);
     persist_state(&state)?;
     emit_state(&app, &state);
     Ok(state)
@@ -1051,6 +1089,37 @@ async fn sync_pinterest_profile(app: AppHandle) -> Result<SharedState, String> {
     persist_state(&state)?;
     emit_state(&app, &state);
     Ok(state)
+}
+
+#[tauri::command]
+fn focus_ai_client(client_id: String) -> Result<(), String> {
+    match client_id.as_str() {
+        "claude_web" => open_external_url("https://claude.ai/new".to_string()),
+        "chatgpt" => open_external_url("https://chatgpt.com/".to_string()),
+        _ => {
+            #[cfg(target_os = "windows")]
+            {
+                use std::os::windows::process::CommandExt;
+                const CREATE_NO_WINDOW: u32 = 0x08000000;
+                let window_hint = match client_id.as_str() {
+                    "antigravity" => "Antigravity",
+                    "cursor" => "Cursor",
+                    "claude_desktop" => "Claude",
+                    "windsurf" => "Windsurf",
+                    _ => "Antigravity",
+                };
+                let script = format!(
+                    "$ws = New-Object -ComObject WScript.Shell; $p = Get-Process | Where-Object {{ $_.MainWindowTitle -like '*{}*' }} | Select-Object -First 1; if ($p) {{ $ws.AppActivate($p.Id) }}",
+                    window_hint
+                );
+                let _ = std::process::Command::new("powershell")
+                    .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .spawn();
+            }
+            Ok(())
+        }
+    }
 }
 
 #[tauri::command]
@@ -1396,6 +1465,8 @@ pub fn run() {
             toggle_select_reference,
             update_reference_note,
             remove_reference,
+            request_ai_ui_spec,
+            focus_ai_client,
             open_pinterest_login_window,
             sync_pinterest_profile,
             open_external_url,

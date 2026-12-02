@@ -15,10 +15,13 @@ import {
   disconnectPinterest,
   downloadAndInstallUpdate,
   fetchPinterestBoards,
+  focusAiClient,
+  formatReferencesAsPrompt,
   getSharedState,
   openExternalUrl,
   openPinterestLoginWindow,
   removeReference,
+  requestAiUiSpec,
   saveWebviewLogin,
   searchPinterest,
   simulateAiSearch,
@@ -29,9 +32,11 @@ import {
 } from "./lib/bridge";
 import { getInitialLang, STRINGS, type Lang } from "./lib/i18n";
 import type {
+  AiClientId,
   NavSection,
   PinItem,
   PinterestBoard,
+  SelectedReference,
   SharedState,
   UiCategory,
   UpdateInfo,
@@ -47,6 +52,15 @@ const INITIAL_STATE: SharedState = {
 
 export function App() {
   const [lang, setLang] = useState<Lang>(() => getInitialLang());
+  const [aiClient, setAiClient] = useState<AiClientId>(() => {
+    try {
+      const saved = localStorage.getItem("pinscope-ai-client") as AiClientId | null;
+      if (saved) return saved;
+    } catch {
+      // ignore
+    }
+    return "antigravity";
+  });
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [section, setSection] = useState<NavSection>("live");
   const [state, setState] = useState<SharedState>(INITIAL_STATE);
@@ -238,6 +252,41 @@ export function App() {
     setLastExploreKey("");
   };
 
+  const handleChangeAiClient = useCallback((client: AiClientId) => {
+    setAiClient(client);
+    try {
+      localStorage.setItem("pinscope-ai-client", client);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const handleRequestAiSpec = useCallback(
+    async (ref: SelectedReference) => {
+      const next = await requestAiUiSpec(ref.id);
+      setState(next);
+      const prompt = `/pinterest-ui-research Analise visualmente a referência selecionada "${ref.title}" (pin_id: "${ref.id}", imagem: ${ref.imageUrl}) e salve a especificação JSON detalhada de volta no PinScope UI usando a ferramenta MCP pinterest_save_ui_spec.`;
+      await navigator.clipboard.writeText(prompt);
+      await focusAiClient(aiClient);
+    },
+    [aiClient]
+  );
+
+  const handleSendToAi = useCallback(
+    async (refs: SelectedReference[]) => {
+      const blocks = refs.map((ref) => {
+        const specBlock = ref.uiSpec
+          ? `\n\`\`\`json\n${JSON.stringify(ref.uiSpec, null, 2)}\n\`\`\``
+          : "";
+        return `${formatReferencesAsPrompt([ref])}${specBlock}`;
+      });
+      const prompt = `/pinterest-ui-research Use esta(s) referência(s) do PinScope UI (imagem + JSON spec) como base fiel para construir/atualizar a interface:\n\n${blocks.join("\n\n---\n\n")}`;
+      await navigator.clipboard.writeText(prompt);
+      await focusAiClient(aiClient);
+    },
+    [aiClient]
+  );
+
   const handleClearHistory = async () => {
     const next = await clearResearchHistory();
     setState(next);
@@ -382,9 +431,13 @@ export function App() {
             {section === "references" && (
               <SelectedRefsView
                 lang={lang}
+                aiClient={aiClient}
+                pendingSpecRequests={state.pendingSpecRequests ?? []}
                 references={state.selectedReferences}
                 onInspect={setInspectedPin}
                 onRemove={handleRemoveSelection}
+                onRequestAiSpec={handleRequestAiSpec}
+                onSendToAi={handleSendToAi}
                 onGoExplore={() => setSection("explore")}
               />
             )}
@@ -403,7 +456,14 @@ export function App() {
               />
             )}
 
-            {section === "mcp" && <McpSetupView lang={lang} bridgeOnline={bridgeOnline} />}
+            {section === "mcp" && (
+              <McpSetupView
+                lang={lang}
+                bridgeOnline={bridgeOnline}
+                aiClient={aiClient}
+                onChangeAiClient={handleChangeAiClient}
+              />
+            )}
           </div>
         </main>
       </div>

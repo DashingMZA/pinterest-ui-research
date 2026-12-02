@@ -93,6 +93,19 @@ export async function removeReference(pinId: string): Promise<SharedState> {
   return emptyState;
 }
 
+export async function requestAiUiSpec(pinId: string): Promise<SharedState> {
+  if (isTauriRuntime()) {
+    return invoke<SharedState>("request_ai_ui_spec", { pinId });
+  }
+  return emptyState;
+}
+
+export async function focusAiClient(clientId: string): Promise<void> {
+  if (isTauriRuntime()) {
+    await invoke("focus_ai_client", { clientId });
+  }
+}
+
 export async function openPinterestLoginWindow(): Promise<void> {
   if (isTauriRuntime()) {
     await invoke("open_pinterest_login_window");

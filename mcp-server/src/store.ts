@@ -147,6 +147,7 @@ export async function saveUiSpecForReference(
     selectedAt: new Date().toISOString(),
   };
   state.selectedReferences[idx] = updated;
+  state.pendingSpecRequests = (state.pendingSpecRequests || []).filter((id) => id !== pinId);
   writeState(state);
   await notifyBridge("/api/references", updated);
   return updated;

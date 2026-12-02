@@ -70,12 +70,21 @@ export interface PinterestBoard {
   privacy: string;
 }
 
+export type AiClientId =
+  | "antigravity"
+  | "cursor"
+  | "claude_desktop"
+  | "windsurf"
+  | "claude_web"
+  | "chatgpt";
+
 export interface SharedState {
   version: number;
   auth: PinterestAuthState;
   events: ResearchEvent[];
   selectedReferences: SelectedReference[];
   cachedPins: Record<string, PinItem>;
+  pendingSpecRequests?: string[];
 }
 
 export interface SearchResponse {

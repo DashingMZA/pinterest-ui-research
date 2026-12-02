@@ -1,6 +1,6 @@
 ; Pinterest UI Research — Single-File Portable EXE (auto-extracts WebView2Loader.dll on first run)
 Name "Pinterest UI Research"
-OutFile "target\release\bundle\nsis\Pinterest-UI-Research_1.0.9_x64-portable.exe"
+OutFile "target\release\bundle\nsis\Pinterest-UI-Research_1.0.10_x64-portable.exe"
 Icon "icons\icon.ico"
 Unicode True
 SilentInstall silent
@@ -8,7 +8,7 @@ RequestExecutionLevel user
 AutoCloseWindow true
 
 Section "RunPortable"
-  StrCpy $0 "$LOCALAPPDATA\PinScopeUI-Portable\1.0.9"
+  StrCpy $0 "$LOCALAPPDATA\PinScopeUI-Portable\1.0.10"
   CreateDirectory "$0"
   SetOutPath "$0"
 

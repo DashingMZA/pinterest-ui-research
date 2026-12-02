@@ -1,12 +1,24 @@
 // C:\Users\Admin\.gemini\antigravity\scratch\pinterest-ui-research\app\src\components\McpSetupView.tsx
 import { useState } from "react";
-import { Check, Copy, Terminal } from "lucide-react";
+import { Check, Copy, Cpu, Terminal } from "lucide-react";
 import { STRINGS, type Lang } from "../lib/i18n";
+import type { AiClientId } from "../types";
 
 interface McpSetupViewProps {
   lang: Lang;
   bridgeOnline: boolean;
+  aiClient: AiClientId;
+  onChangeAiClient: (client: AiClientId) => void;
 }
+
+const AI_CLIENTS: Array<{ id: AiClientId; label: string; hint: string }> = [
+  { id: "antigravity", label: "Antigravity", hint: "Desktop IDE + /pinterest-ui-research" },
+  { id: "cursor", label: "Cursor", hint: "Desktop IDE + MCP stdio" },
+  { id: "claude_desktop", label: "Claude Desktop", hint: "Desktop app + MCP stdio" },
+  { id: "windsurf", label: "Windsurf", hint: "Desktop IDE + MCP stdio" },
+  { id: "claude_web", label: "Claude Web", hint: "claude.ai/new" },
+  { id: "chatgpt", label: "ChatGPT", hint: "chatgpt.com" },
+];
 
 const MCP_CONFIG_JSON = JSON.stringify(
   {
@@ -35,7 +47,12 @@ const TOOLS = [
   { name: "pinterest_get_session_status", desc: "Check login mode, state path, and recent AI search history" },
 ];
 
-export function McpSetupView({ lang, bridgeOnline }: McpSetupViewProps) {
+export function McpSetupView({
+  lang,
+  bridgeOnline,
+  aiClient,
+  onChangeAiClient,
+}: McpSetupViewProps) {
   const t = STRINGS[lang];
   const [copied, setCopied] = useState(false);
 
@@ -53,6 +70,37 @@ export function McpSetupView({ lang, bridgeOnline }: McpSetupViewProps) {
         </h1>
         <p className="mt-1 text-[14px] text-[#a1a1a6]">{t.mcpSubtitle}</p>
       </div>
+
+      {/* Connected AI Client Selector */}
+      <section className="rounded-[12px] border hairline bg-[#141416] p-5">
+        <div className="flex items-center gap-2 text-[14px] font-medium text-[#f4f4f5]">
+          <Cpu className="h-4 w-4 text-[#a1a1aa]" strokeWidth={1.5} />
+          {lang === "pt" ? "IA conectada ao MCP (destino ao clicar em Enviar para IA)" : "Connected AI client (target for Send to AI)"}
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          {AI_CLIENTS.map((client) => {
+            const active = aiClient === client.id;
+            return (
+              <button
+                key={client.id}
+                type="button"
+                onClick={() => onChangeAiClient(client.id)}
+                className={`flex flex-col items-start rounded-[10px] border p-3 text-left ${
+                  active
+                    ? "border-[#d92d3a] bg-[#1c1c1f] text-[#f4f4f5]"
+                    : "hairline bg-[#0e0e10] text-[#a1a1aa] hover:border-white/15 hover:text-[#f4f4f5]"
+                }`}
+              >
+                <div className="flex w-full items-center justify-between text-[13px] font-medium">
+                  <span>{client.label}</span>
+                  {active && <span className="h-1.5 w-1.5 rounded-full bg-[#d92d3a]" />}
+                </div>
+                <span className="mt-0.5 text-[11px] text-[#6e6e77]">{client.hint}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
       {/* Bridge health */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
