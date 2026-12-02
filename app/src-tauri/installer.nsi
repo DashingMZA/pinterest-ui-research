@@ -2,7 +2,7 @@
 !include "MUI2.nsh"
 
 Name "Pinterest UI Research"
-OutFile "target\release\bundle\nsis\Pinterest-UI-Research_1.0.0_x64-setup.exe"
+OutFile "target\release\bundle\nsis\Pinterest-UI-Research_1.0.2_x64-setup.exe"
 Unicode True
 InstallDir "$LOCALAPPDATA\Programs\Pinterest UI Research"
 InstallDirRegKey HKCU "Software\PinScope\PinterestUIResearch" "InstallDir"
@@ -28,6 +28,7 @@ RequestExecutionLevel user
 Section "Pinterest UI Research" SecMain
   SetOutPath "$INSTDIR"
   File "target\release\pinterest-ui-research-panel.exe"
+  File "target\release\WebView2Loader.dll"
   File "icons\icon.ico"
 
   WriteRegStr HKCU "Software\PinScope\PinterestUIResearch" "InstallDir" "$INSTDIR"
@@ -54,6 +55,7 @@ Section "Uninstall"
   RMDir "$SMPROGRAMS\Pinterest UI Research"
 
   Delete "$INSTDIR\pinterest-ui-research-panel.exe"
+  Delete "$INSTDIR\WebView2Loader.dll"
   Delete "$INSTDIR\icon.ico"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
