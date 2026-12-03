@@ -39,12 +39,16 @@ const MCP_CONFIG_JSON = JSON.stringify(
 );
 
 const TOOLS = [
+  { name: "pinterest_get_selected_references", desc: "Read every UI reference you selected in this panel, including pendingSpecRequests & saved JSON specs" },
+  { name: "pinterest_save_ui_spec", desc: "Save a structured JSON UI design specification (palette, type, spacing, components) back into Selected refs" },
+  { name: "pinterest_get_ui_replication_guide", desc: "Return the full Reference-to-Interface Replication Skill (SKILL.md v3.0) & JSON schema" },
   { name: "pinterest_search_ui", desc: "Search Pinterest for UI references and stream results live to this panel" },
   { name: "pinterest_inspect_pin", desc: "Log and inspect a specific pin with the AI's design reasoning" },
   { name: "pinterest_select_reference", desc: "Save a pin with design notes and tags into Selected refs" },
-  { name: "pinterest_get_selected_references", desc: "Read every UI reference you selected in this panel" },
+  { name: "pinterest_remove_reference", desc: "Remove a pin from Selected refs" },
   { name: "pinterest_get_boards", desc: "List your authenticated Pinterest boards via API v5" },
   { name: "pinterest_get_session_status", desc: "Check login mode, state path, and recent AI search history" },
+  { name: "pinterest://skill/ui-replication-guide", desc: "MCP Resource + handshake instructions & replicate_ui_from_pinterest prompt auto-loaded by AI clients" },
 ];
 
 export function McpSetupView({

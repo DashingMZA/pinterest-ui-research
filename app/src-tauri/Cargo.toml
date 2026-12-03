@@ -1,6 +1,6 @@
 [package]
 name = "pinterest-ui-research-panel"
-version = "1.0.10"
+version = "1.0.11"
 description = "Pinterest UI Research desktop panel for live AI MCP monitoring and UI reference curation"
 authors = ["Admin"]
 edition = "2021"

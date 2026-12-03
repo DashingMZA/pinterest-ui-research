@@ -2,7 +2,7 @@
 !include "MUI2.nsh"
 
 Name "Pinterest UI Research"
-OutFile "target\release\bundle\nsis\Pinterest-UI-Research_1.0.10_x64-setup.exe"
+OutFile "target\release\bundle\nsis\Pinterest-UI-Research_1.0.11_x64-setup.exe"
 Unicode True
 InstallDir "$LOCALAPPDATA\Programs\Pinterest UI Research"
 InstallDirRegKey HKCU "Software\PinScope\PinterestUIResearch" "InstallDir"
@@ -39,7 +39,7 @@ Section "Pinterest UI Research" SecMain
 
   WriteRegStr HKCU "Software\PinScope\PinterestUIResearch" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PinterestUIResearch" "DisplayName" "Pinterest UI Research"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PinterestUIResearch" "DisplayVersion" "1.0.0"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PinterestUIResearch" "DisplayVersion" "1.0.11"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PinterestUIResearch" "Publisher" "PinScope UI"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PinterestUIResearch" "DisplayIcon" "$INSTDIR\icon.ico"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PinterestUIResearch" "UninstallString" '"$INSTDIR\Uninstall.exe"'
